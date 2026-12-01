@@ -1,4 +1,4 @@
-name: Build beta.7 macOS fallback
+name: Cross-build beta.7 macOS on Intel
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ env:
 
 jobs:
   build-and-release-macos-dmg:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     env:
       FLUTTER_XCODE_ARCHS: arm64
     steps:
@@ -52,7 +52,12 @@ jobs:
 
       - name: build macos
         run: |
+          set -euo pipefail
+          flutter config --enable-macos-arm64-only
           flutter build macos --release --verbose
+          app="build/macos/Build/Products/Release/Mangatan.app"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          test "$(lipo -archs "$app/Contents/MacOS/$executable")" = arm64
           brew install create-dmg
           create-dmg --volname "Mangatan-$RELEASE_TAG-macos-arm64" --window-pos 200 120 --window-size 800 450 --icon-size 100 --app-drop-link 600 185 "Mangatan-$RELEASE_TAG-macos-arm64.dmg" build/macos/Build/Products/Release/Mangatan.app
 
