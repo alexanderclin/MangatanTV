@@ -171,56 +171,7 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
 
   build-android-tv:
-    name: Build (Android TV debug)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2.23.0
-        with:
-          channel: stable
-          cache: true
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-
-      - name: Setup Java toolchain
-        uses: actions/setup-java@v4.9.1
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install flutter_rust_bridge_codegen
-        run: cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
-
-      # Overwrite the default launcher icon (and banner) with the TV variants
-      # from android/tv_res before building.
-      - name: Apply TV branding
-        run: |
-          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            cp -f "android/tv_res/mipmap-$d/launcher_icon.png" \
-                  "android/app/src/main/res/mipmap-$d/launcher_icon.png"
-          done
-          cp -f android/tv_res/drawable-xhdpi/tv_banner.png \
-                android/app/src/main/res/drawable-xhdpi/tv_banner.png || true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build debug TV APK
-        run: flutter build apk --debug
-
-      - name: Upload Android TV debug artifact
-        uses: actions/upload-artifact@v4.6.2
-        with:
-          name: Mangayomi-android-tv-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+    uses: ./.github/workflows/android-tv.yml
 
   build-ios:
     name: Build (iOS debug)

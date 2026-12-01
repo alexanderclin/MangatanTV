@@ -49,6 +49,13 @@ fn main() {
             println!("cargo:rustc-link-lib=static=utf8proc");
             println!("cargo:rustc-link-lib=c++");
         }
+        Ok("android") => {
+            println!("cargo:rustc-link-lib=static=zstd");
+            println!("cargo:rustc-link-lib=static=deflate");
+            println!("cargo:rustc-link-lib=static=utf8proc");
+            // Use the NDK's static libc++ and C++ ABI from its libc++.a linker script.
+            println!("cargo:rustc-link-arg-cdylib=-Wl,-Bstatic,-lc++,-Bdynamic,--no-undefined");
+        }
         _ => {
             println!("cargo:rustc-link-lib=static=zstd");
             println!("cargo:rustc-link-lib=static=deflate");

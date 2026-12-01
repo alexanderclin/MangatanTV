@@ -571,6 +571,33 @@ void main() {
       expect(field.autofocus, isTrue);
     });
 
+    testWidgets('saves the first repository to the anime library', (
+      tester,
+    ) async {
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(OnboardingScreen)),
+      );
+      final animeRepos = container.listen(
+        extensionsRepoStateProvider(ItemType.anime),
+        (_, _) {},
+      );
+      final mangaRepos = container.listen(
+        extensionsRepoStateProvider(ItemType.manga),
+        (_, _) {},
+      );
+      addTearDown(animeRepos.close);
+      addTearDown(mangaRepos.close);
+
+      await tester.enterText(find.byType(TextField), _goodUrl);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add repository'));
+      await tester.pumpAndSettle();
+
+      expect(animeRepos.read().map((repo) => repo.jsonUrl), [_goodUrl]);
+      expect(mangaRepos.read(), isEmpty);
+    });
+
     testWidgets('says the repository can be added later instead', (
       tester,
     ) async {
