@@ -326,13 +326,40 @@ jobs:
             release-linux/SHA256SUMS-linux.txt
           if-no-files-found: error
 
+  build-ios:
+    if: ${{ !inputs.private_release }}
+    needs: validate-release
+    uses: ./.github/workflows/ios-sideload.yml
+    with:
+      release_tag: ${{ inputs.release_tag || github.ref_name }}
+
+  build-android-tv:
+    if: ${{ !inputs.private_release }}
+    needs: validate-release
+    uses: ./.github/workflows/android-tv.yml
+    with:
+      release_tag: ${{ inputs.release_tag || github.ref_name }}
+    secrets:
+      SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
+      SIGNING_KEY_PROPERTIES: ${{ secrets.SIGNING_KEY_PROPERTIES }}
+
   release:
+    if: >-
+      ${{ !cancelled() &&
+          needs.build-and-release-macos-dmg.result == 'success' &&
+          needs.build-and-release-windows-exe_zip.result == 'success' &&
+          needs.build-and-release-linux.result == 'success' &&
+          (inputs.private_release ||
+            (needs.build-ios.result == 'success' &&
+             needs.build-android-tv.result == 'success')) }}
     permissions:
       contents: write
     needs:
       - build-and-release-macos-dmg
       - build-and-release-windows-exe_zip
       - build-and-release-linux
+      - build-ios
+      - build-android-tv
     runs-on: ubuntu-latest
     steps:
       - name: download release packages

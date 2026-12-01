@@ -81,6 +81,9 @@ download-and-run steps on each platform.
 
 ### Android TV
 
+For a signed build, download the APK matching your TV's CPU from the
+[MangatanTV releases](https://github.com/alexanderclin/MangatanTV/releases).
+
 In [MangatanTV Actions](https://github.com/alexanderclin/MangatanTV/actions),
 open **Build Android TV APK** and select **Run workflow**. When the build
 finishes, download and unzip **MangatanTV-android-tv-debug**. Install the APK
@@ -90,6 +93,12 @@ your TV, then open **Mangatan** from the TV launcher.
 This APK is for testing and uses a debug signature. Android requires the same
 signing key for in-place updates, so back up your library before replacing an
 existing installation signed with a different key.
+
+The public release workflow signs TV APKs using the repository's
+`SIGNING_KEY_STORE_BASE64` and `SIGNING_KEY_PROPERTIES` Actions secrets.
+Set the latter to the Gradle signing properties `storePassword`, `keyPassword`,
+`keyAlias`, and `storeFile=upload-keystore.jks`. Keep using the same signing
+key for future releases so Android can install updates in place.
 
 ### Android phones and tablets
 
