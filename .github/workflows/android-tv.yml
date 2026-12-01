@@ -13,12 +13,60 @@ on:
       SIGNING_KEY_PROPERTIES:
         description: Android signing properties, including storeFile=upload-keystore.jks
   workflow_dispatch:
+    inputs:
+      verify_signing:
+        description: Verify the Android TV signing secrets
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  verify-signing:
+    name: Verify Android TV signing secrets
+    if: inputs.verify_signing
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify that the key entry opens
+        env:
+          SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
+          SIGNING_KEY_PROPERTIES: ${{ secrets.SIGNING_KEY_PROPERTIES }}
+        run: |
+          set -euo pipefail
+          umask 077
+          signing_dir="$(mktemp -d)"
+          trap 'rm -rf "$signing_dir"' EXIT
+          if [[ -z "$SIGNING_KEY_STORE_BASE64" || -z "$SIGNING_KEY_PROPERTIES" ]]; then
+            echo "::error::Both repository signing secrets must be present."
+            exit 1
+          fi
+          if ! printf '%s' "$SIGNING_KEY_STORE_BASE64" | base64 --decode > "$signing_dir/upload-keystore.jks"; then
+            echo "::error::The keystore secret is not valid base64."
+            exit 1
+          fi
+          printf '%s\n' "$SIGNING_KEY_PROPERTIES" | tr -d '\r' > "$signing_dir/key.properties"
+          unset SIGNING_KEY_STORE_BASE64 SIGNING_KEY_PROPERTIES
+          signing_property() {
+            sed -n "s/^$1=//p" "$signing_dir/key.properties"
+          }
+          if [[ "$(signing_property storeFile)" != upload-keystore.jks ]]; then
+            echo "::error::The signing properties should use storeFile=upload-keystore.jks."
+            exit 1
+          fi
+          signing_property storePassword > "$signing_dir/store-pass"
+          signing_property keyPassword > "$signing_dir/key-pass"
+          if ! keytool -certreq -alias "$(signing_property keyAlias)" \
+            -keystore "$signing_dir/upload-keystore.jks" \
+            -storepass:file "$signing_dir/store-pass" \
+            -keypass:file "$signing_dir/key-pass" > /dev/null 2>&1; then
+            echo "::error::Could not open the signing key with the configured alias and passwords."
+            exit 1
+          fi
+          echo "The supplied configuration opens a private signing key."
+
   build-android-tv:
+    if: ${{ !inputs.verify_signing }}
     name: Build (Android TV)
     runs-on: ubuntu-latest
     steps:
