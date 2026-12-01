@@ -1,69 +1,75 @@
-name: Cross-build beta.7 macOS on Intel
+name: Build & Release
 
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Tag for the macOS build
+        description: Tag for the completed release artifacts
         required: true
         type: string
 
 permissions:
-  contents: read
+  actions: read
+  contents: write
 
-env:
-  RELEASE_TAG: ${{ inputs.release_tag }}
+concurrency:
+  group: release-${{ inputs.release_tag }}
+  cancel-in-progress: false
 
 jobs:
-  build-and-release-macos-dmg:
-    runs-on: macos-15-intel
-    env:
-      FLUTTER_XCODE_ARCHS: arm64
+  release:
+    if: inputs.release_tag == 'v1.3.0-beta.7'
+    runs-on: ubuntu-latest
     steps:
-      - name: checkout branch
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ env.RELEASE_TAG }}
-          submodules: recursive
-          persist-credentials: false
-
-      - name: Verify release revision
+      - name: Verify the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test "$RELEASE_TAG" = v1.3.0-beta.7
-          test "$(git rev-parse HEAD)" = dcde5aa770b455e891cdf1192d6e4a46fa6824b7
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.3.0-beta.7" --jq .object.sha)" = dcde5aa770b455e891cdf1192d6e4a46fa6824b7
 
-      - name: Select Xcode 26
-        run: |
-          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
-          xcodebuild -version
-
-      - name: setup flutter
-        uses: subosito/flutter-action@v2.23.0
+      - name: Download the completed release builds
+        uses: actions/download-artifact@v8
         with:
-          flutter-version: "3.50.0"
+          github-token: ${{ github.token }}
+          run-id: 46725930591
+          pattern: Mangatan-v1.3.0-beta.7-*
+          path: release-packages
+          merge-multiple: true
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Download the macOS build
+        uses: actions/download-artifact@v8
         with:
-          targets: aarch64-apple-darwin
+          github-token: ${{ github.token }}
+          run-id: 46747736389
+          name: Mangatan-v1.3.0-beta.7-macos-arm64
+          path: release-packages
 
-      - name: flutter pub get
-        run: flutter pub get
-
-      - name: build macos
+      - name: Verify every expected release file exists
+        shell: bash
+        working-directory: release-packages
         run: |
           set -euo pipefail
-          flutter config --enable-macos-arm64-only
-          flutter build macos --release --verbose
-          app="build/macos/Build/Products/Release/Mangatan.app"
-          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
-          test "$(lipo -archs "$app/Contents/MacOS/$executable")" = arm64
-          brew install create-dmg
-          create-dmg --volname "Mangatan-$RELEASE_TAG-macos-arm64" --window-pos 200 120 --window-size 800 450 --icon-size 100 --app-drop-link 600 185 "Mangatan-$RELEASE_TAG-macos-arm64.dmg" build/macos/Build/Products/Release/Mangatan.app
+          for file in \
+            Mangatan-v1.3.0-beta.7-macos-arm64.dmg \
+            Mangatan-v1.3.0-beta.7-windows.exe \
+            Mangatan-v1.3.0-beta.7-windows.zip \
+            Mangatan-v1.3.0-beta.7-linux-x86_64.tar.gz \
+            Mangatan-v1.3.0-beta.7-build.222-dcde5aa-ios.ipa \
+            Mangatan-v1.3.0-beta.7-android-tv-arm64-v8a.apk \
+            Mangatan-v1.3.0-beta.7-android-tv-armeabi-v7a.apk \
+            Mangatan-v1.3.0-beta.7-android-tv-x86_64.apk \
+            SHA256SUMS.txt SHA256SUMS-linux.txt; do
+            test -s "$file"
+          done
+          sha256sum -c SHA256SUMS-linux.txt
+          tr -d '\r' < SHA256SUMS.txt | sha256sum -c -
 
-      - name: upload artifact macos dmg
-        uses: actions/upload-artifact@v7
+      - name: Publish the complete release
+        uses: ncipollo/release-action@v1
         with:
-          name: Mangatan-${{ env.RELEASE_TAG }}-macos-arm64
-          path: "Mangatan-*.dmg"
-          if-no-files-found: error
+          artifacts: "release-packages/*"
+          artifactErrorsFailBuild: true
+          immutableCreate: true
+          prerelease: true
+          skipIfReleaseExists: true
+          tag: v1.3.0-beta.7
