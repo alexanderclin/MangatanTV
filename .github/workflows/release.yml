@@ -28,7 +28,14 @@ jobs:
           persist-credentials: false
 
       - name: Verify release revision
-        run: test "$(git rev-parse HEAD)" = dcde5aa770b455e891cdf1192d6e4a46fa6824b7
+        run: |
+          test "$RELEASE_TAG" = v1.3.0-beta.7
+          test "$(git rev-parse HEAD)" = dcde5aa770b455e891cdf1192d6e4a46fa6824b7
+
+      - name: Select Xcode 26
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
 
       - name: setup flutter
         uses: subosito/flutter-action@v2.23.0
@@ -47,7 +54,7 @@ jobs:
         run: |
           flutter build macos --release --verbose
           brew install create-dmg
-          create-dmg --volname Mangatan-${{ env.RELEASE_TAG }}-macos-arm64 --window-pos 200 120 --window-size 800 450 --icon-size 100 --app-drop-link 600 185 Mangatan-${{ env.RELEASE_TAG }}-macos-arm64.dmg build/macos/Build/Products/Release/Mangatan.app
+          create-dmg --volname "Mangatan-$RELEASE_TAG-macos-arm64" --window-pos 200 120 --window-size 800 450 --icon-size 100 --app-drop-link 600 185 "Mangatan-$RELEASE_TAG-macos-arm64.dmg" build/macos/Build/Products/Release/Mangatan.app
 
       - name: upload artifact macos dmg
         uses: actions/upload-artifact@v7
