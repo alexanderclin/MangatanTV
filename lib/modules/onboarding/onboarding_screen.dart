@@ -110,7 +110,7 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
       ? {ItemType.anime}
       : {...ItemType.values};
   bool _mergeLibraries = false;
-  ItemType _repoType = ItemType.manga;
+  late ItemType _repoType = _chosen.first;
 
   bool _adding = false;
   String? _error;

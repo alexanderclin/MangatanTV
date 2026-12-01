@@ -1,0 +1,112 @@
+name: Build Android TV APK
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Tag to build a signed release APK from
+        type: string
+        default: ""
+    secrets:
+      SIGNING_KEY_STORE_BASE64:
+        description: Base64-encoded Android release keystore
+      SIGNING_KEY_PROPERTIES:
+        description: Android signing properties, including storeFile=upload-keystore.jks
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-tv:
+    name: Build (Android TV)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.4.0
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: "3.50.0"
+          cache: true
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Setup Java toolchain
+        uses: actions/setup-java@v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Overwrite the default launcher icon (and banner) with the TV variants
+      # from android/tv_res before building.
+      - name: Apply TV branding
+        run: |
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp -f "android/tv_res/mipmap-$d/launcher_icon.png" \
+                  "android/app/src/main/res/mipmap-$d/launcher_icon.png"
+          done
+          cp -f android/tv_res/drawable-xhdpi/tv_banner.png \
+                android/app/src/main/res/drawable-xhdpi/tv_banner.png
+
+      - name: Install dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build debug TV APK
+        if: inputs.release_tag == ''
+        run: |
+          flutter build apk --debug --no-pub
+          mv build/app/outputs/flutter-apk/app-debug.apk \
+             MangatanTV-android-tv-debug.apk
+
+      - name: Upload Android TV debug artifact
+        if: inputs.release_tag == ''
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: MangatanTV-android-tv-debug
+          path: MangatanTV-android-tv-debug.apk
+          if-no-files-found: error
+
+      - name: Build and verify signed TV APKs
+        if: inputs.release_tag != ''
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
+          SIGNING_KEY_PROPERTIES: ${{ secrets.SIGNING_KEY_PROPERTIES }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_KEY_STORE_BASE64" || -z "$SIGNING_KEY_PROPERTIES" ]]; then
+            echo "::error::Configure SIGNING_KEY_STORE_BASE64 and SIGNING_KEY_PROPERTIES to sign the TV APKs."
+            exit 1
+          fi
+          umask 077
+          trap 'rm -f android/key.properties android/app/upload-keystore.jks' EXIT
+          printf '%s' "$SIGNING_KEY_STORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          printf '%s\n' "$SIGNING_KEY_PROPERTIES" > android/key.properties
+          unset SIGNING_KEY_STORE_BASE64 SIGNING_KEY_PROPERTIES
+
+          flutter build apk --release --split-per-abi --no-pub
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -x "$apksigner"
+          mkdir -p release-android-tv
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            apk="build/app/outputs/flutter-apk/app-$abi-release.apk"
+            "$apksigner" verify "$apk"
+            cp "$apk" "release-android-tv/Mangatan-$RELEASE_TAG-android-tv-$abi.apk"
+          done
+
+      - name: Upload signed Android TV release APKs
+        if: inputs.release_tag != ''
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: Mangatan-${{ inputs.release_tag }}-android-tv
+          path: release-android-tv/*.apk
+          if-no-files-found: error
