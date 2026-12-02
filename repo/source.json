@@ -1,11 +1,11 @@
 {
   "name": "Mangatan",
   "identifier": "com.selxo.mangatan",
-  "headerURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/headers/source_header_default.webp",
-  "website": "https://github.com/1Selxo/Mangatan",
-  "iconURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/icons/icon_default.webp",
+  "headerURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/headers/source_header_default.webp",
+  "website": "https://github.com/alexanderclin/MangatanTV",
+  "iconURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/icons/icon_default.webp",
   "subtitle": "Read, watch, and learn.",
-  "description": "The official sideloading source for Mangatan.\n\nFor full details, check the GitHub repository:\nhttps://github.com/1Selxo/Mangatan",
+  "description": "The official sideloading source for Mangatan.\n\nFor full details, check the GitHub repository:\nhttps://github.com/alexanderclin/MangatanTV",
   "tintColor": "EF4444",
   "apps": [
     {
@@ -15,180 +15,26 @@
       "developerName": "Mangatan contributors",
       "subtitle": "Read manga, novels, and watch anime",
       "version": "1.3.0",
-      "versionDate": "2026-11-28T10:51:27Z",
-      "versionDescription": "Mangatan v1.3.0 beta 6 (build 221)\n\nPrerelease. Beta 6 is about speed: startup, global search and long lists,\nmeasured on a real library of 250 Mihon sources. It also fixes a round of\nbugs found by the new whole\u2022app test suite.\n\n\u2022 Startup: the Mihon source refresh at launch skips extensions nothing has\n  changed for (a full refresh still runs once a day), so it takes a fraction\n  of a second instead of 20 on a large library, and the app stays responsive\n  meanwhile. It also no longer rewrites every source on each launch, and a\n  repository moving an extension to a new download address no longer resets\n  that extension's stored settings on every launch.\n\u2022 Mihon requests: the app understands the extension handle the released\n  extension server sends, so requests stop uploading the whole extension\n  with every call.\n\u2022 Global search: searches only the sources enabled in Browse, as Mihon does,\n  and says so when every source is hidden. It opens without a pause and stays\n  smooth while results come in.\n\u2022 Sources load about four times faster: their stored filter and preference\n  lists are kept as plain\u2022ASCII JSON, converted once in the background after\n  the first launch.\n\u2022 History opens without the second\u2022long freeze on large libraries, and dates\n  are faster everywhere (chapter lists, updates, the calendar). A date a week\n  back no longer reads \"6 days ago\" across a daylight\u2022saving change.\n\u2022 Series page: scrolling a long chapter list is smooth; long chapter titles\n  pause their scrolling while the list scrolls.\n\u2022 Fewer background costs: the extension update badges, the update check and\n  every HTTP request read only what they need, and HTTP connections are\n  reused instead of a new client per request.\n\u2022 Reader: stays on the page when switching to a continuous mode or resizing\n  the window, and saves the page while reading, not only on leaving.\n\u2022 Library: the category tabs start at the edge, Escape ends a selection on\n  desktop, the title under a cover opens the series, and a cover that fails\n  to load is no longer reported as an error.\n\u2022 Also fixed: tracker logins on Windows, local series whose details.json is\n  written the way Mihon writes it, series without a genre list, the chapter\n  header in a narrow split layout, OCR progress and undecodable pages.\n\u2022 iOS: the embedded Mihon runtime v18 carries extension server v1.0.9.0.\n\u2022 Extension server: pairs with M\u2022Extension\u2022Server v1.0.9.0, which loads\n  extensions in parallel and keeps converted extensions between launches.\n\nFull changelog: [v1.3.0\u2022beta.5...v1.3.0\u2022beta.6](https://github.com/1Selxo/Mangatan/compare/v1.3.0\u2022beta.5...v1.3.0\u2022beta.6).\n",
-      "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.3.0-beta.6/Mangatan-v1.3.0-beta.6-build.221-61d3b7d-ios.ipa",
+      "versionDate": "2026-12-02T04:25:23Z",
+      "versionDescription": "What's new\n\n\u2022 Android TV has dedicated playback controls with Quality, Subtitles, and Audio menus. Pause on a subtitle and press **Up** to look up a word using an imported Yomitan\u2022format dictionary.\n\u2022 Dual subtitles support independent delay, position, styling, and visibility. Use a subtitle file, an extension track, or an embedded text track for the translation.\n\u2022 Anki export on Android TV uses desktop AnkiConnect over the local network. Supported AAC tracks can supply a sentence audio clip.\n\u2022 Renshuu export sends dictionary words to a vocabulary list or schedule.\n\u2022 Android and Android TV support Chimahon WebDAV sync. Google Drive device sign\u2022in requires a build configured with a limited\u2022input OAuth client from Chimahon's Google project.\n\nThe Android TV APKs are signed. The iOS IPA is unsigned for sideloading.\n",
+      "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.8/Mangatan-v1.3.0-beta.8-build.223-50e3beb-ios.ipa",
       "localizedDescription": "Mangatan is an open-source Flutter app for reading manga and novels, watching anime, and language learning.",
-      "iconURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/icons/icon_default.webp",
+      "iconURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/icons/icon_default.webp",
       "tintColor": "EF4444",
       "category": "entertainment",
-      "size": 182991918,
+      "size": 183033094,
       "screenshotURLs": [
-        "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/screenshots/image_0_default.webp",
-        "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/screenshots/image_1_default.webp",
-        "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/screenshots/image_2_default.webp"
+        "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/screenshots/image_0_default.webp",
+        "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/screenshots/image_1_default.webp",
+        "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/screenshots/image_2_default.webp"
       ],
       "versions": [
         {
           "version": "1.3.0",
-          "date": "2026-11-28T10:51:27Z",
-          "localizedDescription": "Mangatan v1.3.0 beta 6 (build 221)\n\nPrerelease. Beta 6 is about speed: startup, global search and long lists,\nmeasured on a real library of 250 Mihon sources. It also fixes a round of\nbugs found by the new whole\u2022app test suite.\n\n\u2022 Startup: the Mihon source refresh at launch skips extensions nothing has\n  changed for (a full refresh still runs once a day), so it takes a fraction\n  of a second instead of 20 on a large library, and the app stays responsive\n  meanwhile. It also no longer rewrites every source on each launch, and a\n  repository moving an extension to a new download address no longer resets\n  that extension's stored settings on every launch.\n\u2022 Mihon requests: the app understands the extension handle the released\n  extension server sends, so requests stop uploading the whole extension\n  with every call.\n\u2022 Global search: searches only the sources enabled in Browse, as Mihon does,\n  and says so when every source is hidden. It opens without a pause and stays\n  smooth while results come in.\n\u2022 Sources load about four times faster: their stored filter and preference\n  lists are kept as plain\u2022ASCII JSON, converted once in the background after\n  the first launch.\n\u2022 History opens without the second\u2022long freeze on large libraries, and dates\n  are faster everywhere (chapter lists, updates, the calendar). A date a week\n  back no longer reads \"6 days ago\" across a daylight\u2022saving change.\n\u2022 Series page: scrolling a long chapter list is smooth; long chapter titles\n  pause their scrolling while the list scrolls.\n\u2022 Fewer background costs: the extension update badges, the update check and\n  every HTTP request read only what they need, and HTTP connections are\n  reused instead of a new client per request.\n\u2022 Reader: stays on the page when switching to a continuous mode or resizing\n  the window, and saves the page while reading, not only on leaving.\n\u2022 Library: the category tabs start at the edge, Escape ends a selection on\n  desktop, the title under a cover opens the series, and a cover that fails\n  to load is no longer reported as an error.\n\u2022 Also fixed: tracker logins on Windows, local series whose details.json is\n  written the way Mihon writes it, series without a genre list, the chapter\n  header in a narrow split layout, OCR progress and undecodable pages.\n\u2022 iOS: the embedded Mihon runtime v18 carries extension server v1.0.9.0.\n\u2022 Extension server: pairs with M\u2022Extension\u2022Server v1.0.9.0, which loads\n  extensions in parallel and keeps converted extensions between launches.\n\nFull changelog: [v1.3.0\u2022beta.5...v1.3.0\u2022beta.6](https://github.com/1Selxo/Mangatan/compare/v1.3.0\u2022beta.5...v1.3.0\u2022beta.6).\n",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.3.0-beta.6/Mangatan-v1.3.0-beta.6-build.221-61d3b7d-ios.ipa",
-          "size": 182991918
-        },
-        {
-          "version": "1.2.26",
-          "date": "2026-10-18T22:02:42Z",
-          "localizedDescription": "Mangatan v1.2.26 (build 214)\n\nPerformance, reliability and sync\u2022safety release.\n\n\u2022 Measure common flows with a perf harness and speed them up without changing\n  behavior: library unread badges, global search, downloads queueing,\n  extension repository refresh, backup restore, startup settings reads and the\n  Chimahon pre\u2022upload safety audit.\n\u2022 Fix Chimahon sync false positives and anime duplicates, and add Chimahon 2.4\n  compatibility with safer sync and restore.\n\u2022 Anime: lay out seasons like Anikku and Animiru, fix YouTube timeouts and\n  player robustness, and keep Jellyfin entries working when a source is renamed.\n\u2022 Reader: sturdier local imports, downloads and page cropping; track the\n  pointer from Flutter for novel dictionary lookups.\n\u2022 Mining: dictionaries, OCR and card export now fail safely.\n\u2022 Statistics: never erase history after a failed storage open.\n\u2022 Categories: close the order gap when a category is deleted.\n\u2022 Extensions: harden extension settings, repositories and uninstall, and manage\n  the desktop extension server's lifetime.\n\u2022 iOS: keep the embedded Mihon bridge from crashing the app. Bump the build\n  number to 214.\n\nKnown issues\n\n\u2022 **Anime seasons are not fully restored by Chimahon or Anikku.** Their sync\n  restorer restores each season entry with base data only, so episodes, watch\n  progress, seen state, categories and tracking set on a season in Mangatan\n  reach the synced backup but do not appear in those apps. This is an upstream\n  bug; Chimahon\u2022side changes still sync to Mangatan, and standalone entries\n  sync both ways. Details: [Chimahon sync compatibility](https://github.com/1Selxo/Mangatan/blob/main/docs/chimahon_sync_compatibility.mdknown\u2022upstream\u2022issues).\n\u2022 **Tracking does not work on season entries yet.** Tracker linking and\n  progress updates do not currently apply to anime season entries in Mangatan.\n\nFull changelog: [v1.2.25...v1.2.26](https://github.com/1Selxo/Mangatan/compare/v1.2.25...v1.2.26).\n",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.26/Mangatan-v1.2.26-build.214-f32c5de-ios.ipa",
-          "size": 180264855
-        },
-        {
-          "version": "1.2.25",
-          "date": "2026-10-07T02:58:46Z",
-          "localizedDescription": "Mangatan v1.2.25 (build 213)\n\nFix an APKBridge compatibility regression introduced in v1.2.24. Opening Mihon\nsources could fail with HTTP 500 and \"Unrecognized field \"lang\"\".\n\n\u2022 Remove unsupported top\u2022level \"lang\" and \"sourceId\" fields from extension\n  requests. Preserve source selection through the supported bridge preferences\n  context, using the real JVM source ID rather than the local database ID.\n\u2022 Add manga and anime regression tests against the pinned server's strict\n  \"DataBody\" schema, covering catalogue, details, chapters, pages, videos, and\n  seasons.\n\u2022 Preserve existing release notes when the build workflow uploads packages.\n\u2022 Bump the iOS build number to 213.\n\nThis is an app\u2022side fix; the pinned embedded runtime and extension server are\nunchanged. Physical device verification remains necessary after installing the\nnew build.\n\nValidation: all 45 Mihon and embedded\u2022bridge tests passed, including strict\nrequest\u2022schema tests for both manga and anime. Static analysis of the changed\nservice and regression test reported zero errors; formatting and whitespace\nchecks passed.\n\nFull changelog: [v1.2.24...v1.2.25](https://github.com/1Selxo/Mangatan/compare/v1.2.24...v1.2.25).\n",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.25/Mangatan-v1.2.25-build.213-b399d66-ios.ipa",
-          "size": 180109929
-        },
-        {
-          "version": "1.2.24",
-          "date": "2026-10-06T22:40:08Z",
-          "localizedDescription": "Mangatan v1.2.24 \u2014 build 212\n\nThis release integrates [Mangayomi v0.9.8](https://github.com/kodjodevf/mangayomi/releases/tag/v0.9.8) while preserving Mangatan's custom reader, player, OCR, dictionary lookup, subtitle mining, Anki export, EPUB support, Chimahon sync, and embedded iOS Mihon runtime.\n\nChangelog\n\nLocal manga and reading\n\u2022 Fix the Windows crash showing **\u201cNull check operator used on a null value\u201d** when opening local image\u2022folder manga. Folder pages now retain their file paths instead of requiring image bytes.\n\u2022 Allow local folders and archives to open without remote source/language metadata.\n\u2022 Resolve completed downloads from disk before contacting an extension, so downloaded chapters can open offline or with the extension unavailable.\n\u2022 Move chapter page URL caching to disk, clear the cache when retrying a chapter, and refresh expired Mihon proxy URLs.\n\u2022 Calculate reader progress from the loaded chapter's page count.\n\nLinux playback\n\u2022 Include and pin the complete renderer backport of [Predidit's X11 hardware\u2022rendering fix](https://github.com/Predidit/media\u2022kit/commit/df5a969e617a1ce038d5cca46bedcfa1970a7dc6).\n\u2022 Use native X11/Wayland EGL display discovery and a dedicated rendering thread with an isolated EGL context.\n\u2022 Defer texture deletion until it can run in the correct rendering context.\n\u2022 Retain Mangatan's system libmpv integration.\n\nDownloads and OCR\n\u2022 Preserve download progress, queue ordering, and preferred video streams.\n\u2022 Improve interrupted video retries, including range requests and servers that respond with a full file instead.\n\u2022 Improve video OCR text sizing and character hit testing while retaining the translucent overlay appearance.\n\nUpstream improvements\n\u2022 Add scheduled library refresh support and Linux window\u2022position/size persistence.\n\u2022 Improve AniList rate\u2022limit retries and Trakt tracking, including season mapping and watchlist sections; prioritize series in the Trakt library.\n\u2022 Merge compatible LNReader extension, HTTP, source\u2022handling, and shared utility improvements.\n\u2022 Update dependencies and translations, including Korean localization.\n\u2022 Adapt file selection to the updated file\u2022picker API and defer Windows WebView initialization until after the app window starts.\n\nMihon and iOS\n\u2022 Improve multi\u2022source extension request routing and Cloudflare proxy handling while retaining Mangatan's bridge retries and image/media proxy behavior.\n\u2022 Preserve lazy OpenJDK Zero startup, foreground listener suspension/restart, and explicit Android Proxy Server support.\n\u2022 Bump the iOS build number to **212**.\n\nDownloads and validation\n\nWindows installer and portable ZIP, Linux archive, macOS ARM64 DMG, and the sideloadable iOS IPA are attached below. Both release\u2022build workflows completed successfully. Windows/Linux Chimahon sync contract checks and CI analysis also passed; the separate debug\u2022build CI jobs failed.\n\nLocal static analysis reports zero errors, and the affected bridge, local chapter, archive, download, Mihon, backup, queue, novel, and Chimahon regression checks passed after fixes. Physical X11 playback and iPhone startup still need device validation. Ten LNReader tests remain unverified locally because the native QuickJS DLL was unavailable.\n\nSource commit: [\"28e8cf77\"](https://github.com/1Selxo/Mangatan/commit/28e8cf773461293a3920e940b1275c0ea369e77c).\n\n**Full changelog:** [v1.2.23\u2026v1.2.24](https://github.com/1Selxo/Mangatan/compare/v1.2.23...v1.2.24)\r\n",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.24/Mangatan-v1.2.24-build.212-28e8cf7-ios.ipa",
-          "size": 180110491
-        },
-        {
-          "version": "1.2.23",
-          "date": "2026-09-20T06:21:12Z",
-          "localizedDescription": "",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.23/Mangatan-v1.2.23-build.211-1f74d2e-ios.ipa",
-          "size": 179216763
-        },
-        {
-          "version": "1.2.22",
-          "date": "2026-09-13T12:58:18Z",
-          "localizedDescription": "",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.22/Mangatan-v1.2.22-build.209-63d747f-ios.ipa",
-          "size": 179041178
-        },
-        {
-          "version": "1.2.21",
-          "date": "2026-09-13T01:31:27Z",
-          "localizedDescription": "Changelog\n\nDownloads\n\u2022 Preserve the existing queue when adding more chapters or episodes.\n\u2022 Queue \u201cNext X episodes\u201d in ascending playback order and skip watched episodes.\n\u2022 Use the same saved server and quality preference as playback for direct and HLS streams.\n\u2022 Resume validated partial video downloads safely, reject incomplete responses, and retry stalled transfers with backoff.\n\u2022 Preserve completed HLS segments across retries and reduce progress\u2022update overhead.\n\nVideo and OCR\n\u2022 Make OCR text easier to discover and click, with displayed characters retaining a minimum 10% opacity when not selected.\n\u2022 Improve OCR text fitting and hit testing.\n\u2022 Use the dedicated Linux media render\u2022thread fork to reduce playback stutter.\n\nSources and compatibility\n\u2022 Rebuild the iOS app with M\u2022Extension\u2022Server v1.0.6.5.\n\u2022 Restore Anichi/MegaPlay streams by supporting encrypted source responses and preserving the selected server parameter.\n\u2022 Normalize malformed or repeated Anichi URLs that could produce \"anichi.tohttps\" failures.\n\u2022 Preserve extension\u2022provided subtitle tracks, including Anichi episode subtitles.\n\nOther fixes\n\u2022 Keep nested backup providers alive while restoring data.\n\u2022 Add a PowerShell helper for repeatable Windows builds.\n\niOS rebuild\n\u2022 The v1.2.21 IPA was refreshed as build 208 from commit \"140f9dd5\" with the updated embedded Mihon runtime. Existing Windows, macOS, and Linux assets are unchanged.",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.21/Mangatan-v1.2.21-build.208-140f9dd-ios.ipa",
-          "size": 179037263
-        },
-        {
-          "version": "1.2.20",
-          "date": "2026-09-07T16:53:59Z",
-          "localizedDescription": "Anime download fixes\n\n\u2022 Fixed Windows merge failures caused by temporary paths containing long episode titles.\n\u2022 Increased HLS downloads from one to four concurrent segments, with available slots refilled immediately so a slow segment does not block the others.\n\u2022 Added retries for failed HTTP responses and interrupted segment transfers.\n\u2022 Prevented incomplete segments from being reused when retrying a download.\n\u2022 Isolated temporary files by episode and stream URL to prevent mixing segments from different fallback streams.\n\u2022 Made merging verify all expected segments and preserve the existing output if merging fails.\n\u2022 Corrected progress reporting when resuming downloaded segments.\n\u2022 Corrected the default AES\u2022128 sequence number for playlists without an explicit media sequence.\n\nValidation\n\n\u2022 All 16 focused download and embedded\u2022bridge regression tests passed. Local tests temporarily bypassed an unrelated Windows native\u2022image build hook, which was restored afterward.\n\u2022 Desktop release and iOS IPA builds completed successfully on GitHub Actions.\n\u2022 Actual Anichi download speed and reliability still require testing in the released app.\n\nVersion: **1.2.20+204**\r\n",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.20/Mangatan-v1.2.20-build.204-8aebf1a-ios.ipa",
-          "size": 179039686
-        },
-        {
-          "version": "1.2.19",
-          "date": "2026-09-07T04:03:55Z",
-          "localizedDescription": "1.2.19+203 \u2022 2026\u202209\u202207\r\n\r\n\u2022 Fixed bulk episode downloads so \"Next X\" skips watched, downloaded, and\r\n  already queued episodes while filling the requested batch in reading order.\r\n\u2022 Made queue insertion atomic and non\u2022destructive, restored failed downloads\r\n  as retryable entries, and prevented cancellation and worker startup failures\r\n  from leaving later downloads stuck.\r\n\u2022 Added preparation and network timeouts, reliable HLS finalization, and\r\n  automatic persistent Jimaku subtitle sidecars for offline anime playback.\r\n\u2022 Kept recognized video OCR text visible at 10% opacity so its lookup targets\r\n  remain discoverable, with stronger text feedback for the selected block.\r\n",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.19/Mangatan-v1.2.19-build.203-bd5c994-ios.ipa",
-          "size": 179029356
-        },
-        {
-          "version": "1.2.18",
-          "date": "2026-09-06T23:19:56Z",
-          "localizedDescription": "\r\n1.2.18+202 \u2022 2026\u202209\u202207\r\n\r\n\u2022 Rebased Mangatan onto Mangayomi 0.9.2 while preserving the iOS embedded\r\n  Mihon runtime, Aidoku support, Chimahon sync, mining, OCR, Yomitan,\r\n  EPUB/novel, desktop, and TV features.\r\n\u2022 Fixed post\u2022rebase version ordering and made Windows, onboarding, scene\r\n  capture, and sync tests deterministic across supported environments.",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.18/Mangatan-v1.2.18-build.202-c2ad1d1-ios.ipa",
-          "size": 179020028
-        },
-        {
-          "version": "1.2.17",
-          "date": "2026-09-03T00:19:49Z",
-          "localizedDescription": "\r\n1.2.17+199 \u2022 2026\u202209\u202203\r\n\r\n\u2022 Improved Linux video playback performance by sizing the native mpv texture\r\n  to the visible physical viewport instead of rendering unnecessarily large\r\n  source\u2022resolution frames.\r\n\u2022 Made multi\u2022dictionary imports use streaming ZIP inspection and the native\r\n  low\u2022memory path, continue after an individual archive fails, and preserve\r\n  dictionaries that imported successfully.\r\n\u2022 Added a Linux documents\u2022directory fallback when \"xdg\u2022user\u2022dir\" is missing\r\n  and clearer guidance when a D\u2022Bus file picker is unavailable.\r\n\u2022 Fixed first\u2022run content\u2022type and extension\u2022repository selection so manga,\r\n  anime, and novel repositories remain assigned to the intended sections.\r\n\u2022 Improved local EPUB performance by rendering one logical section at a time,\r\n  added an always\u2022accessible reader\u2022controls button, and enabled debounced\r\n  mouse\u2022selection dictionary lookup on Linux.\r\n\u2022 Repaired malformed MPEG\u2022TS data from affected Mihon proxy streams before\r\n  decoding, preventing recurring AAC playback errors on VidPlay episodes.\r\n\u2022 Made desktop player shortcuts independent of transient control focus,\r\n  restored Page Up/Down forwarding to mpv input mappings, and removed the\r\n  old focus\u2022restoration path.\r\n\u2022 Prevented the Linux mpv renderer from blocking Flutter's raster thread while\r\n  waiting for an unreported presentation swap, fixing intermittent low\u2022FPS\r\n  playback without changing decoder settings.\r\n\u2022 Retired the Windows video texture while minimized or suspended and recreated\r\n  it after resume, avoiding stale ANGLE/D3D surfaces that can hang or crash the\r\n  Intel graphics stack.\r\n\u2022 Added in\u2022app installation and removal of a pinned, SHA\u2022256\u2022verified Windows\r\n  ScreenAI runtime, so local video OCR no longer requires installing Chrome.",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.17/Mangatan-v1.2.17-build.199-917845b-ios.ipa",
-          "size": 176982982
-        },
-        {
-          "version": "1.2.16",
-          "date": "2026-08-31T22:58:10Z",
-          "localizedDescription": "What's Changed\n\n\u2022 Fixed desktop video\u2022player shortcuts intermittently stopping after the controls faded out by preserving keyboard focus inside the player.\n\u2022 Fixed subtitle dictionary popups mixing stale results during rapid hover lookups and improved dismissal when the native WebView misses mouse\u2022exit events.\n\n**Full Changelog**: https://github.com/1Selxo/Mangatan/compare/v1.2.15...v1.2.16",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.16/Mangatan-v1.2.16-build.196-18c7795-ios.ipa",
-          "size": 176972363
-        },
-        {
-          "version": "1.2.15",
-          "date": "2026-08-30T18:41:03Z",
-          "localizedDescription": "Changelog\n\n\u2022 Fixed a Windows crash caused by GPU video texture teardown during player navigation.\n\u2022 Preserved fullscreen mode when automatically advancing to the next episode.\n\u2022 Updated the iOS source release metadata.\n\nDownloads\n\n\u2022 Windows installer and portable ZIP\n\u2022 Linux x86_64 archive\n\u2022 macOS Apple Silicon DMG\n\u2022 Sideloadable iOS IPA\n\nSHA\u2022256 checksum files are included for the desktop packages.\n\n**Full Changelog:** https://github.com/1Selxo/Mangatan/compare/v1.2.14...v1.2.15",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.15/Mangatan-v1.2.15-build.195-fe21bbb-ios.ipa",
-          "size": 176973309
-        },
-        {
-          "version": "1.2.14",
-          "date": "2026-08-30T09:44:18Z",
-          "localizedDescription": "Changelog\n\n\u2022 Fixed the repeatable Windows crash when pressing Back from the video player.\n\u2022 Fixed the same native texture teardown crash when moving to the next or previous episode, including automatic next\u2022episode playback.\n\u2022 The video texture is now removed from Flutter's render tree and the raster thread is drained before route navigation and player disposal.\n\u2022 Added lifecycle regression coverage for texture retirement, listener cancellation, and safe player cleanup.\n\nDownloads\n\n\u2022 Windows installer and portable ZIP\n\u2022 Linux x86_64 archive\n\u2022 macOS Apple Silicon DMG\n\u2022 Sideloadable iOS IPA\n\nSHA\u2022256 checksum files are included for the desktop packages.",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.14/Mangatan-v1.2.14-build.194-f36da9a-ios.ipa",
-          "size": 176973490
-        },
-        {
-          "version": "1.2.9",
-          "date": "2026-08-27T16:39:14Z",
-          "localizedDescription": "",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.9/Mangatan-v1.2.9-build.188-559a91e-ios.ipa",
-          "size": 176683164
-        },
-        {
-          "version": "1.2.8",
-          "date": "2026-08-27T12:17:42Z",
-          "localizedDescription": "iOS embedded Mihon fix\n\n\u2022 Restores UIScene\u2022safe registration for the embedded Mihon, AnkiMobile, torrent server, and Apple Vision OCR Flutter integrations.\n\u2022 Keeps the embedded Mihon \"start\", \"pause\", \"stop\", and \"status\" native methods available through \"com.selxo.mangatan.embedded_mihon\".\n\u2022 Moves the early native Mihon pause to the UIScene lifecycle while retaining the serialized Dart resume path.\n\u2022 Includes unsigned iOS build 187, verified by the release workflow's embedded\u2022runtime and IPA checks.\n\nPhysical\u2022iPhone validation is still recommended for extension installation and sleep/resume behavior.\n\n**Full changelog:** https://github.com/1Selxo/Mangatan/compare/v1.2.7...v1.2.8",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.8/Mangatan-v1.2.8-build.187-344572a-ios.ipa",
-          "size": 176667859
-        },
-        {
-          "version": "1.2.7",
-          "date": "2026-08-25T07:13:00Z",
-          "localizedDescription": "What's new\n\nOCR and manga reading\n\n\u2022 Added an OCR processing queue with automatic retries and tap\u2022to\u2022retry for failed chapters.\n\u2022 Added a dedicated, categorized OCR settings screen with active\u2022text and background opacity controls.\n\u2022 Added AnimeText YOLO textbox detection that can improve text\u2022region detection across OCR engines.\n\u2022 Added support for the latest Hayai OCR v2 through a configurable local server.\n\u2022 Added AI panel\u2022by\u2022panel manga navigation with panel and speech\u2022bubble detection.\n\nPlayer and desktop\n\n\u2022 Added customizable player hotkeys in Settings.\n\u2022 Added direct editing of \"mpv.conf\" and \"input.conf\" from Settings.\n\u2022 Embedded YouTube inside Mangatan on Windows instead of opening it in a separate browser window.\n\niOS and Mihon extensions\n\n\u2022 Added the sideloadable iOS build and on\u2022device Mihon extension bridge.\n\u2022 Fixed the source bundle ID mismatch by aligning it with \"com.selxo.mangatan\".\n\u2022 Improved Mihon bridge recovery when returning to the foreground, including serialized restarts and retry handling.\n\u2022 Published and pinned an immutable OpenJDK Zero runtime for ordinary signed iOS device builds.\n\u2022 Updated the iOS runtime plugin to the Mangatan\u2022maintained extension\u2022server fork.\n\nBase application and builds\n\n\u2022 Rebased Mangatan onto Mangayomi v0.8.9 while preserving Mangatan\u2022specific features.\n\u2022 Updated release builds to Flutter 3.47.1.\n\u2022 Published Windows, macOS, Linux, and unsigned iOS artifacts through GitHub Actions.\n\nDownloads\n\nChoose the archive or installer for your platform from the assets below. The iOS IPA is unsigned and must be sideloaded with your preferred signing method.\n\n**Full changelog:** [v1.2.6...v1.2.7](https://github.com/1Selxo/Mangatan/compare/v1.2.6...v1.2.7)",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.7/Mangatan-v1.2.7-build.186-02e7cec-ios.ipa",
-          "size": 176668903
-        },
-        {
-          "version": "1.2.6",
-          "date": "2026-08-17T21:51:03Z",
-          "localizedDescription": "What's changed\r\n\r\nSubtitle appearance\r\n\u2022 Added adjustable subtitle textbox background opacity; the previous appearance remains the default.\r\n\u2022 Added font\u2022weight, outline\u2022thickness, shadow\u2022thickness, shadow\u2022blur, and shadow\u2022offset controls with live preview.\r\n\r\nSubtitle browsing\r\n\u2022 Reworked the video subtitle list to behave more like Memento, including active\u2022cue tracking, search, delay\u2022aware timestamps, and more direct seeking.\r\n\r\nDictionaries and upstream\r\n\u2022 Updated HoshiDicts integration and generated bindings.\r\n\u2022 Rebased the fork onto Mangayomi v0.8.5 while retaining Mangatan's iOS and language\u2022learning features.\r\n\r\nReliability and packaging\r\n\u2022 Repaired stale Riverpod, Isar, localization, and plugin outputs left by the upstream rebase.\r\n\u2022 Restored reader, local archive, extension, and platform integrations affected by the rebase.\r\n\u2022 Fixed iOS embedded\u2022Mihon tests and packaging while preserving lazy OpenJDK loading.\r\n\u2022 Aligned Flutter, Rust bridge, Windows, CocoaPods, and dependency versions for reproducible release builds.\r\n\u2022 Restored reliable Windows native builds with short build paths and an explicit Rust prebuild.\r\n\r\nRelease builds\r\n\u2022 iOS sideload IPA\r\n\u2022 macOS arm64 DMG\r\n\u2022 Windows installer and portable ZIP\r\n\u2022 Linux x86_64 archive\r\n\u2022 SHA\u2022256 checksum manifests\r\n\r\nVersion 1.2.5, build 177.\r\n\r\n**Full changelog:** https://github.com/1Selxo/Mangatan/compare/v1.2.3...v1.2.5",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.6/Mangatan-v1.2.6-build.178-044cbc7-ios.ipa",
-          "size": 170987472
-        },
-        {
-          "version": "1.2.5",
-          "date": "2026-08-17T20:51:00Z",
-          "localizedDescription": "What's changed\n\nSubtitle appearance\n\u2022 Added adjustable subtitle textbox background opacity; the previous appearance remains the default.\n\u2022 Added font\u2022weight, outline\u2022thickness, shadow\u2022thickness, shadow\u2022blur, and shadow\u2022offset controls with live preview.\n\nSubtitle browsing\n\u2022 Reworked the video subtitle list to behave more like Memento, including active\u2022cue tracking, search, delay\u2022aware timestamps, and more direct seeking.\n\nDictionaries and upstream\n\u2022 Updated HoshiDicts integration and generated bindings.\n\u2022 Rebased the fork onto Mangayomi v0.8.5 while retaining Mangatan's iOS and language\u2022learning features.\n\nReliability and packaging\n\u2022 Repaired stale Riverpod, Isar, localization, and plugin outputs left by the upstream rebase.\n\u2022 Restored reader, local archive, extension, and platform integrations affected by the rebase.\n\u2022 Fixed iOS embedded\u2022Mihon tests and packaging while preserving lazy OpenJDK loading.\n\u2022 Aligned Flutter, Rust bridge, Windows, CocoaPods, and dependency versions for reproducible release builds.\n\u2022 Restored reliable Windows native builds with short build paths and an explicit Rust prebuild.\n\nRelease builds\n\u2022 iOS sideload IPA\n\u2022 macOS arm64 DMG\n\u2022 Windows installer and portable ZIP\n\u2022 Linux x86_64 archive\n\u2022 SHA\u2022256 checksum manifests\n\nVersion 1.2.5, build 177.\n\n**Full changelog:** https://github.com/1Selxo/Mangatan/compare/v1.2.3...v1.2.5",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.5/Mangatan-v1.2.5-build.177-c399014-ios.ipa",
-          "size": 170960475
-        },
-        {
-          "version": "1.2.3",
-          "date": "2026-08-10T22:37:23Z",
-          "localizedDescription": "",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.3/Mangatan-v1.2.3-build.174-6273e4d-ios.ipa",
-          "size": 126743374
-        },
-        {
-          "version": "1.2.2",
-          "date": "2026-08-07T17:47:10Z",
-          "localizedDescription": "What's new\n\n\u2022 Added local Mihon extension APK import and reconciled factory sources with synced repositories.\n\u2022 Made Chimahon downloads authoritative while preserving audio and subtitle track languages, with an audio fallback for decoder failures.\n\u2022 Improved reader playback and page\u2022position persistence, subtitle OCR timing, rendered\u2022bitmap OCR, Apple Vision OCR, and OCR box opacity alignment.\n\nDownloads\n\n\u2022 **iOS:** unsigned sideload IPA, build 173\n\u2022 **Windows:** installer and portable ZIP\n\u2022 **macOS:** Apple silicon DMG\n\u2022 **Linux:** x86_64 archive\n\u2022 SHA\u2022256 checksum files are attached for desktop packages.\n\nRelease commit: \"e4a8e92d\"\n",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.2/Mangatan-v1.2.2-build.173-e0890e0-ios.ipa",
-          "size": 125789992
-        },
-        {
-          "version": "1.2.1",
-          "date": "2026-08-04T14:08:15Z",
-          "localizedDescription": "What's new\n\n\u2022 Added Mihon v2 extension repository support, including gzip\u2022compressed protobuf (\"index.pb\") catalogs, \"repo.json\" pointers, separate extension lists, and repository\u2022provided APK/icon URLs.\n\u2022 Existing legacy \"index.min.json\" repositories remain supported.\n\u2022 Rebased Mangatan on the latest Mangayomi 0.8.2 sources while preserving Mangatan's on\u2022device iOS Mihon bridge, OCR, mining, dictionary, reader, and sync features.\n\u2022 Included upstream player control scrolling improvements, the Google Fonts CPU\u2022usage fix, safer/faster MPV configuration extraction, the updated source catalog, and the official repository safety warning.\n\u2022 Added the manual reader OCR trigger: select **Manual** for **OCR trigger** to scan the current page only when the OCR button is pressed. Automatic mode remains the default.\n\nMihon repository setup\n\nYou can now add the current Keiyoushi protobuf catalog directly:\n\n\"https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb\"\n\nDownloads\n\n\u2022 **iOS:** unsigned sideload IPA, build 172\n\u2022 **Windows:** installer and portable ZIP\n\u2022 **macOS:** Apple silicon DMG\n\u2022 **Linux:** x86_64 archive\n\u2022 SHA\u2022256 checksum files are attached for desktop packages.\n\nRelease commit: \"6da05f6f7\"",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.1/Mangatan-v1.2.1-build.172-6da05f6-ios.ipa",
-          "size": 123188666
-        },
-        {
-          "version": "1.2.0",
-          "date": "2026-08-02T11:17:18Z",
-          "localizedDescription": "\ufeffHighlights\n\nLatest Mangayomi foundation\n\n\u2022 Rebased Mangatan onto the latest Mangayomi \"main\", bringing AniList discovery and franchise watch\u2022order navigation.\n\u2022 Added stronger download controls with per\u2022source serialization, configurable concurrency and rate limits, queue reordering, cancellation, connection timeouts, and stall recovery.\n\u2022 Added saved searches, optional source badges, source filtering, cancellable library updates, and fixes for duplicate chapters and episodes.\n\u2022 Improved Android TV navigation and scaling, mobile player controls and resume behavior, tracker reliability, offline novel chapters, and reader image loading.\n\u2022 Added the native subsampling image decoder for Windows and Linux and refreshed extension sources to v0.8.1.\n\nMangatan improvements\n\n\u2022 Added animated AVIF mining support on desktop.\n\u2022 Fixed cross\u2022platform local\u2022media playback and playback media analysis.\n\u2022 Added Arch Linux support for the embedded Mihon extension server and packaged it for the AUR.\n\u2022 Added project screenshots and a link to Chimahon in the README.\n\u2022 Preserved Mangatan's iOS sideloading, embedded Mihon, mining, dictionary, OCR, and reader customizations while integrating upstream.\n\nPackaging\n\n\u2022 Version: \"1.2.0\" (build 170).\n\u2022 Release commit: [\"fe18e7252\"](https://github.com/1Selxo/Mangatan/commit/fe18e725242e3d925d0a795233c0d5af946f9f64).\n\u2022 Desktop artifacts are available below; the iOS sideload workflow publishes its IPA separately.\n\u2022 AUR publishing covers both \"mangatan\u2022bin\" and \"mangatan\u2022extension\u2022server\".\n\nIncluded Mangatan changes\n\n\u2022 [\"8f569f6e0\"](https://github.com/1Selxo/Mangatan/commit/8f569f6e0) \u2022 Add desktop animated AVIF mining ([70](https://github.com/1Selxo/Mangatan/pull/70))\n\u2022 [\"5569705c3\"](https://github.com/1Selxo/Mangatan/commit/5569705c3) \u2022 Fix the Mihon extension server on Arch Linux and package it for the AUR ([71](https://github.com/1Selxo/Mangatan/pull/71))\n\u2022 [\"f69787a74\"](https://github.com/1Selxo/Mangatan/commit/f69787a74) \u2022 Add screenshots and link to Chimahon ([73](https://github.com/1Selxo/Mangatan/pull/73))\n\u2022 [\"ce3fbaf4b\"](https://github.com/1Selxo/Mangatan/commit/ce3fbaf4b) \u2022 Fix cross\u2022platform local\u2022media playback\n\u2022 [\"abdd5672d\"](https://github.com/1Selxo/Mangatan/commit/abdd5672d) \u2022 Fix playback media analyzer lint\n\u2022 [\"f1b128754\"](https://github.com/1Selxo/Mangatan/commit/f1b128754) \u2022 Merge the latest upstream Mangayomi \"main\"\n\u2022 [\"fe18e7252\"](https://github.com/1Selxo/Mangatan/commit/fe18e7252) \u2022 Prepare the \"v1.2.0\" release\n\n**Full tagged diff:** https://github.com/1Selxo/Mangatan/compare/v1.1.0...v1.2.0\r\n",
-          "downloadURL": "https://github.com/1Selxo/Mangatan/releases/download/v1.2.0/Mangatan-v1.2.0-build.170-fe18e72-ios.ipa",
-          "size": 123216329
+          "date": "2026-12-02T04:25:23Z",
+          "localizedDescription": "What's new\n\n\u2022 Android TV has dedicated playback controls with Quality, Subtitles, and Audio menus. Pause on a subtitle and press **Up** to look up a word using an imported Yomitan\u2022format dictionary.\n\u2022 Dual subtitles support independent delay, position, styling, and visibility. Use a subtitle file, an extension track, or an embedded text track for the translation.\n\u2022 Anki export on Android TV uses desktop AnkiConnect over the local network. Supported AAC tracks can supply a sentence audio clip.\n\u2022 Renshuu export sends dictionary words to a vocabulary list or schedule.\n\u2022 Android and Android TV support Chimahon WebDAV sync. Google Drive device sign\u2022in requires a build configured with a limited\u2022input OAuth client from Chimahon's Google project.\n\nThe Android TV APKs are signed. The iOS IPA is unsigned for sideloading.\n",
+          "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.8/Mangatan-v1.3.0-beta.8-build.223-50e3beb-ios.ipa",
+          "size": 183033094
         }
       ],
       "appPermissions": {
@@ -213,267 +59,14 @@
   "news": [
     {
       "appID": "com.selxo.mangatan",
-      "title": "1.2.1 - 04 Aug",
-      "identifier": "release-1.2.1",
+      "title": "1.3.0-beta.8 - 02 Dec",
+      "identifier": "release-1.3.0-beta.8",
       "caption": "Update for Mangatan now available!",
-      "date": "2026-08-04T14:08:15Z",
+      "date": "2026-12-02T04:25:23Z",
       "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
+      "imageURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/news/update_default.webp",
       "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.1"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.3 - 10 Aug",
-      "identifier": "release-1.2.3",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-10T22:37:23Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.3"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.5 - 17 Aug",
-      "identifier": "release-1.2.5",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-17T20:51:00Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.5"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.6 - 17 Aug",
-      "identifier": "release-1.2.6",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-17T21:51:03Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.6"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.7 - 25 Aug",
-      "identifier": "release-1.2.7",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-25T07:13:00Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.7"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.8 - 27 Aug",
-      "identifier": "release-1.2.8",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-27T12:17:42Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.8"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.9 - 27 Aug",
-      "identifier": "release-1.2.9",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-27T16:39:14Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.9"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.11 - 29 Aug",
-      "identifier": "release-1.2.11",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-29T19:35:04Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.11"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.13 - 29 Aug",
-      "identifier": "release-1.2.13",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-29T21:22:12Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.13"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.14 - 30 Aug",
-      "identifier": "release-1.2.14",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-30T09:44:18Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.14"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.15 - 30 Aug",
-      "identifier": "release-1.2.15",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-30T18:41:03Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.15"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.16 - 31 Aug",
-      "identifier": "release-1.2.16",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-08-31T22:58:10Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.16"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.17 - 02 Sep",
-      "identifier": "release-1.2.17",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-09-02T15:25:12Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.17"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.18 - 06 Sep",
-      "identifier": "release-1.2.18",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-09-06T23:19:56Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.18"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.19 - 07 Sep",
-      "identifier": "release-1.2.19",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-09-07T04:03:55Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.19"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.20 - 07 Sep",
-      "identifier": "release-1.2.20",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-09-07T16:53:59Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.20"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.21-beta.1 - 12 Sep",
-      "identifier": "release-1.2.21-beta.1",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-09-12T08:41:43Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.21-beta.1"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.21 - 13 Sep",
-      "identifier": "release-1.2.21",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-09-13T01:31:27Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.21"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.22 - 13 Sep",
-      "identifier": "release-1.2.22",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-09-13T12:58:18Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.22"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.23 - 20 Sep",
-      "identifier": "release-1.2.23",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-09-20T06:21:12Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.23"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.2.24 - 06 Oct",
-      "identifier": "release-1.2.24",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-10-06T22:40:08Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.2.24"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.3.0-beta.4 - 09 Nov",
-      "identifier": "release-1.3.0-beta.4",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-11-09T10:14:21Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.3.0-beta.4"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.3.0-beta.5 - 21 Nov",
-      "identifier": "release-1.3.0-beta.5",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-11-21T23:08:30Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.3.0-beta.5"
-    },
-    {
-      "appID": "com.selxo.mangatan",
-      "title": "1.3.0-beta.6 - 28 Nov",
-      "identifier": "release-1.3.0-beta.6",
-      "caption": "Update for Mangatan now available!",
-      "date": "2026-11-28T10:51:27Z",
-      "tintColor": "EF4444",
-      "imageURL": "https://raw.githubusercontent.com/1Selxo/Mangatan/refs/heads/main/repo/images/news/update_default.webp",
-      "notify": true,
-      "url": "https://github.com/1Selxo/Mangatan/releases/tag/v1.3.0-beta.6"
+      "url": "https://github.com/alexanderclin/MangatanTV/releases/tag/v1.3.0-beta.8"
     }
   ]
 }
