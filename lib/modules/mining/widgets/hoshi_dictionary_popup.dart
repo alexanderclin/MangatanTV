@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:mangayomi/modules/mining/widgets/renshuu_word_export.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
 import 'package:mangayomi/main.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_glossary.dart';
@@ -757,6 +758,18 @@ class _HoshiDictionaryPopupState extends State<HoshiDictionaryPopup> {
       callback: (arguments) => _mine(_argumentMap(arguments)),
     );
     controller.addJavaScriptHandler(
+      handlerName: 'exportRenshuu',
+      callback: (arguments) {
+        if (!mounted) return false;
+        final entry = _argumentMap(arguments);
+        return exportWordToRenshuu(
+          context,
+          expression: entry['expression']?.toString() ?? '',
+          reading: entry['reading']?.toString() ?? '',
+        );
+      },
+    );
+    controller.addJavaScriptHandler(
       handlerName: 'getTermAudioSources',
       callback: (arguments) => _getTermAudioSources(_argumentMap(arguments)),
     );
@@ -1223,6 +1236,7 @@ String buildHoshiPopupHtml({
     'textSelected',
     'dismissPopup',
     'mineEntry',
+    'exportRenshuu',
     'duplicateCheck',
     'duplicateNotes',
     'browseNotes',
@@ -1361,6 +1375,7 @@ String buildHoshiPopupHtml({
 	      event.stopPropagation();
 	      const index = Number(slot.dataset.entryIndex);
 	      if (slot.dataset.kind === 'mine') mineEntryAtIndex(index);
+        if (slot.dataset.kind === 'renshuu') exportRenshuuAtIndex(index);
 	      if (slot.dataset.kind === 'audio') playEntryAudio(index);
 	      if (slot.dataset.kind === 'browse') browseEntryNotes(index);
 	    }, true);

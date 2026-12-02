@@ -1561,7 +1561,7 @@ function reportButtonRects() {
 }
 
 function createButtonSlot(kind, entryIndex, enabled = true) {
-    const slot = el('span', {
+    const slot = el(kind === 'renshuu' ? 'button' : 'span', {
         className: 'button-slot',
         'data-kind': kind,
         'data-entry-index': entryIndex,
@@ -1574,6 +1574,9 @@ function createButtonSlot(kind, entryIndex, enabled = true) {
         slot.appendChild(createDuplicateIcon());
     } else if (kind === 'browse') {
         slot.appendChild(createBrowseIcon());
+    } else if (kind === 'renshuu') {
+        slot.textContent = 'R';
+        slot.setAttribute('aria-label', 'Add to Renshuu');
     }
     return slot;
 }
@@ -1663,6 +1666,21 @@ async function mineEntryAtIndex(entryIndex) {
     }
 }
 
+async function exportRenshuuAtIndex(entryIndex) {
+    const entry = window.lookupEntries?.[entryIndex];
+    if (!entry) return;
+    const slot = getButtonSlot('renshuu', entryIndex);
+    updateButtonSlot(slot, {enabled: false});
+    try {
+        await webkit.messageHandlers.exportRenshuu.postMessage({
+            expression: entry.expression,
+            reading: entry.reading
+        });
+    } finally {
+        updateButtonSlot(slot, {enabled: true});
+    }
+}
+
 async function browseEntryNotes(entryIndex) {
     const slot = getButtonSlot('browse', entryIndex);
     const noteIds = String(slot?.dataset.noteIds || '')
@@ -1701,6 +1719,9 @@ function createEntryHeader(entry, idx) {
     const mineSlot = createButtonSlot('mine', idx, false);
     mineSlot.title = 'Add card';
     buttonsContainer.appendChild(mineSlot);
+    const renshuuSlot = createButtonSlot('renshuu', idx);
+    renshuuSlot.title = 'Add to Renshuu';
+    buttonsContainer.appendChild(renshuuSlot);
     const browseSlot = createButtonSlot('browse', idx, false);
     browseSlot.hidden = true;
     browseSlot.title = 'View existing card(s) in Anki';

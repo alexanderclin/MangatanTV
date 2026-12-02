@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_glossary.dart';
+import 'package:mangayomi/modules/mining/widgets/renshuu_word_export.dart';
 import 'package:mangayomi/modules/mining/widgets/hoshi_dictionary_popup.dart';
 import 'package:mangayomi/services/hoshidicts/hoshidicts_backend.dart';
 import 'package:mangayomi/services/mining/anki_card_builder.dart';
@@ -1527,6 +1528,15 @@ class _LookupResultTile extends StatelessWidget {
                         )
                       : const Icon(Icons.note_add_outlined, size: 20),
                 ),
+              IconButton(
+                tooltip: 'Add to Renshuu',
+                onPressed: () => exportWordToRenshuu(
+                  context,
+                  expression: result.term.expression,
+                  reading: result.term.reading,
+                ),
+                icon: const Icon(Icons.playlist_add),
+              ),
             ],
           ),
           if (globalRules.isNotEmpty) ...[
