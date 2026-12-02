@@ -63,9 +63,10 @@ class AnkiConnectService {
             }),
           )
           .timeout(const Duration(seconds: 15));
-    } catch (error) {
+    } catch (_) {
       throw AnkiConnectException(
-        'Could not reach AnkiConnect at $endpoint. Make sure Anki is open and the AnkiConnect add-on is installed. ($error)',
+        'Could not reach AnkiConnect at $endpoint. Open desktop Anki with '
+        'AnkiConnect installed and check that this device can reach it.',
       );
     } finally {
       if (_injectedClient == null) client.close();

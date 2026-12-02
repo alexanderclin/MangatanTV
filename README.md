@@ -117,6 +117,20 @@ Release IPAs are intentionally unsigned. AltStore, SideStore, Feather, Sideloadl
 
 To build an IPA without publishing a release, open **Actions → Build iOS sideload IPA → Run workflow**. Download the IPA from the completed run's artifacts. Pushing a `v*` tag also attaches the IPA to that GitHub release and refreshes the sideloading source.
 
+### Anki on Android TV
+
+Install AnkiConnect in desktop Anki and configure it to listen on the
+computer’s local network address using its `webBindAddress` setting. Allow
+the AnkiConnect port on your private network and leave desktop Anki open.
+On the TV, open **More → Settings → Anki → AnkiConnect address** and enter
+the computer’s address, for example `http://192.168.1.20:8765`. Use **Refresh
+from Anki** to check the connection and load available decks and note types.
+
+Pause on a subtitle and press **Up** to look up a word. Move down through the
+definition to focus **Play word audio**, then press **Right** to reach
+**Add to Anki**. Choose **Sync after adding** in Anki settings to trigger
+desktop Anki’s own AnkiWeb sync after a successful export.
+
 ### Anki on iOS
 
 The iOS build exports cards through AnkiMobile callbacks instead of
