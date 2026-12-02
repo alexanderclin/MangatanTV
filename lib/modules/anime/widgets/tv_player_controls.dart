@@ -28,6 +28,7 @@ class TvPlayerControls extends StatefulWidget {
     required this.episodeLabel,
     required this.onBack,
     required this.onRestart,
+    required this.onWordLookup,
     required this.onSettings,
     required this.hasNext,
     required this.onNext,
@@ -41,6 +42,7 @@ class TvPlayerControls extends StatefulWidget {
   final String episodeLabel;
   final VoidCallback onBack;
   final VoidCallback onRestart;
+  final bool Function() onWordLookup;
   final void Function([String? category]) onSettings;
   final bool hasNext;
   final VoidCallback? onNext;
@@ -177,6 +179,11 @@ class TvPlayerControlsState extends State<TvPlayerControls> {
         // visible it defers to the focused control. Back is left alone so it
         // still exits.
         onKeyEvent: (node, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.arrowUp &&
+              widget.onWordLookup()) {
+            return KeyEventResult.handled;
+          }
           if (_visible) return KeyEventResult.ignored;
           if (event is KeyDownEvent || event is KeyRepeatEvent) {
             final k = event.logicalKey;

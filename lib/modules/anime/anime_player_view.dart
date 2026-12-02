@@ -50,6 +50,7 @@ import 'package:mangayomi/modules/library/providers/local_archive.dart';
 import 'package:mangayomi/modules/reader_common/widgets/btn_chapter_list_dialog.dart';
 import 'package:mangayomi/modules/anime/widgets/mobile.dart';
 import 'package:mangayomi/modules/anime/widgets/tv_player_controls.dart';
+import 'package:mangayomi/modules/anime/widgets/tv_subtitle_lookup.dart';
 import 'package:mangayomi/modules/anime/widgets/tv_player_settings_panel.dart';
 import 'package:mangayomi/modules/main_view/providers/tv_mode_provider.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_view.dart';
@@ -361,6 +362,8 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   final _tvSettingsFocus = FocusNode(debugLabel: 'TV settings');
   final _tvVideoFocus = FocusNode(debugLabel: 'TV video');
   final _tvReveal = ValueNotifier(0);
+  ({String text, int start, int end})? _tvSubtitleHighlight;
+  bool _wordLookupOpen = false;
   bool _changingVideoQuality = false;
 
   final ValueNotifier<bool> _controlsLocked = ValueNotifier(false);
@@ -3515,6 +3518,45 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     if (mounted) _tvReveal.value++;
   }
 
+  bool _tryTvWordLookup() {
+    if (_player.state.playing || _wordLookupOpen) return false;
+    final text = displayedSubtitleText(_player.state.subtitle);
+    if (text.trim().isEmpty) return false;
+    unawaited(_showTvWordLookup(text));
+    return true;
+  }
+
+  Future<void> _showTvWordLookup(String text) async {
+    _wordLookupOpen = true;
+    _tvControlsKey.currentState?.dismiss();
+    final profile = _subtitleLookupProfile();
+    final miningContext = _subtitleMiningContext(text);
+    bool? resume;
+    try {
+      resume = await showGeneralDialog<bool>(
+        context: context,
+        barrierColor: Colors.transparent,
+        pageBuilder: (_, _, _) => TvSubtitleLookup(
+          text: text,
+          profile: profile,
+          miningContext: miningContext,
+          onHighlight: (start, end) {
+            if (mounted) {
+              setState(
+                () =>
+                    _tvSubtitleHighlight = (text: text, start: start, end: end),
+              );
+            }
+          },
+        ),
+      );
+    } finally {
+      _wordLookupOpen = false;
+      if (mounted) setState(() => _tvSubtitleHighlight = null);
+    }
+    if (resume == true && mounted) await _player.play();
+  }
+
   Widget _buildTvControls() {
     return Consumer(
       builder: (context, ref, _) {
@@ -3524,6 +3566,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
           children: [
             CustomSubtitleView(
               controller: _controller,
+              remoteHighlight: _tvSubtitleHighlight,
               configuration: SubtitleViewConfiguration(
                 style: subtileTextStyle(ref),
                 padding: const EdgeInsets.fromLTRB(32, 0, 32, 76),
@@ -3539,6 +3582,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
               title: widget.episode.manga.value?.name ?? '',
               episodeLabel: widget.episode.name ?? '',
               onBack: _goBackToDetail,
+              onWordLookup: _tryTvWordLookup,
               onRestart: () => _player.seek(Duration.zero),
               onSettings: _showTvPlayerSettings,
               hasNext: _streamController.hasNextEpisode,

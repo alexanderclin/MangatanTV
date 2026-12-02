@@ -10,6 +10,8 @@ import 'package:mangayomi/modules/mining/widgets/dictionary_glossary.dart';
 import 'package:mangayomi/modules/mining/widgets/hoshi_dictionary_popup.dart';
 import 'package:mangayomi/services/hoshidicts/hoshidicts_backend.dart';
 import 'package:mangayomi/services/mining/anki_card_builder.dart';
+import 'package:mangayomi/services/mining/anki_audio_service.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:mangayomi/services/mining/anki_connect_service.dart';
 import 'package:mangayomi/services/mining/anki_mobile_service.dart';
 import 'package:mangayomi/services/mining/dictionary_profile.dart';
@@ -1168,6 +1170,8 @@ class DictionaryLookupResultsView extends StatefulWidget {
     this.initialResults,
     this.preferences,
     this.onMatchChanged,
+    this.scrollController,
+    this.firstAudioFocus,
     this.physics,
     this.padding = EdgeInsets.zero,
     this.compact = false,
@@ -1183,6 +1187,8 @@ class DictionaryLookupResultsView extends StatefulWidget {
   final Future<List<HoshiLookupResult>>? initialResults;
   final DictionaryPopupPreferences? preferences;
   final ValueChanged<int>? onMatchChanged;
+  final ScrollController? scrollController;
+  final FocusNode? firstAudioFocus;
   final ScrollPhysics? physics;
   final EdgeInsets padding;
   final bool compact;
@@ -1206,12 +1212,15 @@ class _DictionaryLookupResultsViewState
     extends State<DictionaryLookupResultsView> {
   late Future<_LookupPayload> _future = _lookup();
   bool _exporting = false;
+  bool _playingAudio = false;
+  Player? _wordAudioPlayer;
   AnkiExportJobController? _activeExportJob;
   StreamSubscription<AnkiExportJobState>? _exportJobSubscription;
 
   @override
   void dispose() {
     _exportJobSubscription?.cancel();
+    if (_wordAudioPlayer case final player?) unawaited(player.dispose());
     super.dispose();
   }
 
@@ -1268,6 +1277,30 @@ class _DictionaryLookupResultsViewState
       preferences: preferences,
       profile: profile,
     );
+  }
+
+  Future<void> _playWordAudio(HoshiLookupResult result) async {
+    if (_playingAudio) return;
+    _playingAudio = true;
+    try {
+      final sources = await AnkiAudioService().resolveTermAudioSources(
+        term: result.term.expression,
+        reading: result.term.reading,
+        preferences: await MiningPreferences.getAnkiAudioPreferences(),
+      );
+      if (!mounted) return;
+      if (sources.isEmpty) {
+        botToast('No audio found for this word');
+        return;
+      }
+      await (_wordAudioPlayer ??= Player()).open(
+        Media(sources.first.url.toString()),
+      );
+    } catch (_) {
+      if (mounted) botToast('Could not play word audio');
+    } finally {
+      _playingAudio = false;
+    }
   }
 
   Future<void> _export(
@@ -1373,6 +1406,7 @@ class _DictionaryLookupResultsViewState
           return const _EmptyLookupState(text: 'No dictionary results found.');
         }
         return ListView.separated(
+          controller: widget.scrollController,
           physics: widget.shrinkWrap
               ? const NeverScrollableScrollPhysics()
               : widget.physics,
@@ -1394,6 +1428,10 @@ class _DictionaryLookupResultsViewState
               showAnkiButton: widget.showAnkiButton,
               compact: widget.compact,
               onExport: () => _export(result, payload.profile),
+              onPlayAudio: widget.firstAudioFocus == null
+                  ? null
+                  : () => _playWordAudio(result),
+              audioFocus: index == 0 ? widget.firstAudioFocus : null,
               onCancel: () => _activeExportJob?.cancel(),
             );
           },
@@ -1414,6 +1452,8 @@ class _LookupResultTile extends StatelessWidget {
     required this.showAnkiButton,
     required this.compact,
     required this.onExport,
+    this.onPlayAudio,
+    this.audioFocus,
     required this.onCancel,
   });
 
@@ -1426,6 +1466,8 @@ class _LookupResultTile extends StatelessWidget {
   final bool showAnkiButton;
   final bool compact;
   final VoidCallback onExport;
+  final VoidCallback? onPlayAudio;
+  final FocusNode? audioFocus;
   final VoidCallback onCancel;
 
   @override
@@ -1461,6 +1503,13 @@ class _LookupResultTile extends StatelessWidget {
                   compact: compact,
                 ),
               ),
+              if (onPlayAudio != null)
+                IconButton(
+                  focusNode: audioFocus,
+                  tooltip: 'Play word audio',
+                  onPressed: onPlayAudio,
+                  icon: const Icon(Icons.volume_up_outlined),
+                ),
               if (showAnkiButton)
                 IconButton(
                   tooltip: cancellable ? 'Cancel preparation' : 'Add to Anki',
