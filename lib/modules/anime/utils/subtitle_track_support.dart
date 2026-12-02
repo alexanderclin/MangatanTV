@@ -22,11 +22,17 @@ Future<String?> activeSubtitleCodec(Player player) async {
   return fallback;
 }
 
-Future<bool> updateNativeSubtitleVisibility(Player player) async {
+Future<bool> updateNativeSubtitleVisibility(
+  Player player, {
+  bool visible = true,
+}) async {
   final bitmap = isBitmapSubtitleCodec(await activeSubtitleCodec(player));
   final platform = player.platform;
   if (platform is NativePlayer) {
-    await platform.setProperty('sub-visibility', bitmap ? 'yes' : 'no');
+    await platform.setProperty(
+      'sub-visibility',
+      bitmap && visible ? 'yes' : 'no',
+    );
   }
   return bitmap;
 }

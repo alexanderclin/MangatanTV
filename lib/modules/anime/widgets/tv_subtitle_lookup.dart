@@ -5,21 +5,24 @@ import 'package:mangayomi/services/mining/dictionary_profile.dart';
 import 'package:mangayomi/services/mining/mining_models.dart';
 import 'package:material_ui/material_ui.dart';
 
+typedef TvLookupSubtitle = ({String text, bool translation});
+
 /// A Flutter-only popup so the remote can move between words and the actions
 /// on the results without handing focus to an embedded WebView.
 class TvSubtitleLookup extends StatefulWidget {
   const TvSubtitleLookup({
     super.key,
-    required this.text,
+    required this.subtitles,
     required this.profile,
     required this.miningContext,
     required this.onHighlight,
   });
 
-  final String text;
+  final List<TvLookupSubtitle> subtitles;
   final Future<DictionaryProfile> profile;
-  final Future<MiningContext> miningContext;
-  final void Function(int start, int end) onHighlight;
+  final Future<MiningContext> Function(String text) miningContext;
+  final void Function(TvLookupSubtitle subtitle, int start, int end)
+  onHighlight;
 
   @override
   State<TvSubtitleLookup> createState() => _TvSubtitleLookupState();
@@ -29,35 +32,33 @@ class _TvSubtitleLookupState extends State<TvSubtitleLookup> {
   final _cursor = FocusNode(debugLabel: 'Subtitle word cursor');
   final _firstAction = FocusNode(debugLabel: 'Dictionary audio');
   final _scroll = ScrollController();
-  late final _lookupContext = Future.wait([
-    widget.profile,
-    widget.miningContext,
-  ]);
+  final _lookupContexts = <int, Future<(DictionaryProfile, MiningContext)>>{};
+  int _line = 0;
+  TvLookupSubtitle get _subtitle => widget.subtitles[_line];
+  String get _text => _subtitle.text;
   final _previous = <int>[];
   late int _start = _nextWordStart(0);
   int _matchedLength = 1;
 
   int _nextWordStart(int position) {
     final boundary = RegExp(r'[\s\p{P}\p{S}]', unicode: true);
-    while (position < widget.text.length &&
-        boundary.hasMatch(widget.text[position])) {
+    while (position < _text.length && boundary.hasMatch(_text[position])) {
       position++;
     }
     return position;
   }
 
-  int get _characterLength =>
-      widget.text.substring(_start).characters.first.length;
+  int get _characterLength => _text.substring(_start).characters.first.length;
 
   void _highlight() {
-    final end = (_start + _matchedLength).clamp(0, widget.text.length);
-    widget.onHighlight(_start, end);
+    final end = (_start + _matchedLength).clamp(0, _text.length);
+    widget.onHighlight(_subtitle, _start, end);
   }
 
   @override
   void initState() {
     super.initState();
-    if (_start == widget.text.length) _start = 0;
+    if (_start == _text.length) _start = 0;
     _matchedLength = _characterLength;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _highlight();
@@ -75,7 +76,7 @@ class _TvSubtitleLookupState extends State<TvSubtitleLookup> {
   void _move({required bool forward}) {
     if (forward) {
       final next = _nextWordStart(_start + _matchedLength);
-      if (next >= widget.text.length) return;
+      if (next >= _text.length) return;
       _previous.add(_start);
       _start = next;
     } else {
@@ -85,6 +86,17 @@ class _TvSubtitleLookupState extends State<TvSubtitleLookup> {
     setState(() => _matchedLength = _characterLength);
     _highlight();
     if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _switchLine() {
+    setState(() {
+      _line = (_line + 1) % widget.subtitles.length;
+      _previous.clear();
+      _start = _nextWordStart(0);
+      if (_start == _text.length) _start = 0;
+      _matchedLength = _characterLength;
+    });
+    _highlight();
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -122,6 +134,8 @@ class _TvSubtitleLookupState extends State<TvSubtitleLookup> {
           _scroll.position.maxScrollExtent,
         );
         _scroll.jumpTo(target);
+      } else if (!down && widget.subtitles.length > 1) {
+        _switchLine();
       } else if (down && _scroll.hasClients) {
         _scroll.jumpTo(0);
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -138,6 +152,11 @@ class _TvSubtitleLookupState extends State<TvSubtitleLookup> {
   @override
   Widget build(BuildContext context) {
     final lookupStart = _start;
+    final lookupLine = _line;
+    final lookupContext = _lookupContexts.putIfAbsent(
+      lookupLine,
+      () => (widget.profile, widget.miningContext(_text)).wait,
+    );
     return Shortcuts(
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
@@ -158,15 +177,17 @@ class _TvSubtitleLookupState extends State<TvSubtitleLookup> {
                   margin: const EdgeInsets.all(24),
                   child: Column(
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(12, 12, 12, 8),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
                         child: Text(
-                          '← → Word   ↑ ↓ Scroll / actions   OK Resume',
+                          widget.subtitles.length > 1
+                              ? '${_subtitle.translation ? 'Translation' : 'Primary'} · Up at top switches lines'
+                              : '← → Word   ↑ ↓ Scroll / actions   OK Resume',
                         ),
                       ),
                       Expanded(
                         child: FutureBuilder(
-                          future: _lookupContext,
+                          future: lookupContext,
                           builder: (context, snapshot) {
                             if (snapshot.hasError) {
                               return const Center(
@@ -180,14 +201,17 @@ class _TvSubtitleLookupState extends State<TvSubtitleLookup> {
                               );
                             }
                             return DictionaryLookupResultsView(
-                              key: ValueKey(lookupStart),
-                              text: widget.text.substring(lookupStart),
-                              profile: data.first as DictionaryProfile,
-                              miningContext: data.last as MiningContext,
+                              key: ValueKey((lookupLine, lookupStart)),
+                              text: _text.substring(lookupStart),
+                              profile: data.$1,
+                              miningContext: data.$2,
                               scrollController: _scroll,
                               firstAudioFocus: _firstAction,
                               onMatchChanged: (length) {
-                                if (!mounted || lookupStart != _start) return;
+                                if (!mounted ||
+                                    lookupLine != _line ||
+                                    lookupStart != _start)
+                                  return;
                                 _matchedLength = length;
                                 _highlight();
                               },

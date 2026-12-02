@@ -53,6 +53,9 @@ import 'package:mangayomi/modules/anime/widgets/tv_player_controls.dart';
 import 'package:mangayomi/modules/anime/widgets/tv_subtitle_lookup.dart';
 import 'package:mangayomi/modules/anime/widgets/tv_player_settings_panel.dart';
 import 'package:mangayomi/modules/main_view/providers/tv_mode_provider.dart';
+import 'package:mangayomi/modules/anime/utils/secondary_subtitle_loader.dart';
+import 'package:mangayomi/modules/anime/widgets/anime_subtitle_layers.dart';
+import 'package:mangayomi/modules/anime/widgets/dual_subtitle_settings.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_view.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_setting_widget.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_cue_list.dart';
@@ -362,7 +365,21 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   final _tvSettingsFocus = FocusNode(debugLabel: 'TV settings');
   final _tvVideoFocus = FocusNode(debugLabel: 'TV video');
   final _tvReveal = ValueNotifier(0);
-  ({String text, int start, int end})? _tvSubtitleHighlight;
+  SubtitleHighlight? _tvSubtitleHighlight;
+  SubtitleHighlight? _tvTranslationHighlight;
+  final _secondaryLines = ValueNotifier<List<String>>([]);
+  final _subtitleSettingsRevision = ValueNotifier(0);
+  SubtitleTrack? _secondaryTrack;
+  List<AnimeSubtitleCue> _secondaryCues = const [];
+  Timer? _embeddedSubtitleTimer;
+  bool _loadingSecondary = false;
+  bool _readingSecondaryText = false;
+  bool _hideBothSubtitles = false;
+  bool _secondaryOnTop = true;
+  bool _maskTranslation = false;
+  int _secondaryDelay = 0;
+  SubtitleLayerStyle _primaryLayer = const SubtitleLayerStyle();
+  SubtitleLayerStyle _secondaryLayer = const SubtitleLayerStyle();
   bool _wordLookupOpen = false;
   bool _changingVideoQuality = false;
 
@@ -920,6 +937,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
   }
 
   Future<void> _setSubtitleTrack(SubtitleTrack track) async {
+    if (track == _secondaryTrack) await _selectSecondarySubtitle(null);
     await _player.setSubtitleTrack(track);
     _activeJimakuSubtitlePath = _jimakuSubtitlePathFor(track);
     _activateSubtitleCuesForTrack(track);
@@ -1080,7 +1098,10 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
 
   Future<bool> _syncNativeSubtitlePaint() async {
     try {
-      final active = await updateNativeSubtitleVisibility(_player);
+      final active = await updateNativeSubtitleVisibility(
+        _player,
+        visible: !_hideBothSubtitles && _primaryLayer.visible,
+      );
       _bitmapSubtitleActive = active;
       return active;
     } catch (_) {
@@ -1092,6 +1113,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     final totalSecs = _player.state.duration.inSeconds;
     _isCompleted.value = (totalSecs - secs) <= 10;
     _currentPosition.value = position;
+    _updateSecondaryCues(position);
     if (_initSubtitleAndAudio) {
       _initSubtitleAndAudio = false;
       unawaited(_initializeSubtitleAndAudio());
@@ -2221,6 +2243,9 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     _tvSettingsFocus.dispose();
     _tvVideoFocus.dispose();
     _tvReveal.dispose();
+    _embeddedSubtitleTimer?.cancel();
+    _secondaryLines.dispose();
+    _subtitleSettingsRevision.dispose();
     _currentPosition.dispose();
     _currentTotalDuration.dispose();
     _video.dispose();
@@ -2325,8 +2350,9 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
 
   Future<void> _selectVideoQuality(VideoPrefs quality) async {
     final track = quality.videoTrack!;
-    if (_video.value?.videoTrack?.id == track.id || _changingVideoQuality)
+    if (_video.value?.videoTrack?.id == track.id || _changingVideoQuality) {
       return;
+    }
     _changingVideoQuality = true;
     try {
       final position = _currentPosition.value;
@@ -2340,6 +2366,10 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
           orElse: () => _firstVid,
         );
         _initSubtitleAndAudio = false;
+        final secondary = _secondaryTrack;
+        if (secondary != null && !secondary.uri && !secondary.data) {
+          await _selectSecondarySubtitle(null);
+        }
         await _openMedia(quality, position);
         await _initializeSubtitleAndAudio();
       }
@@ -2701,6 +2731,11 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
             child: textWidget(context.l10n.search_subtitles, false),
           ),
           const SizedBox(height: 30),
+          ListTile(
+            leading: const Icon(Icons.subtitles_outlined),
+            title: const Text('Dual subtitles'),
+            onTap: _showDualSubtitleSettings,
+          ),
           GestureDetector(
             onTap: () {
               onSearchJimaku();
@@ -3469,6 +3504,11 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
                       onTap: () => unawaited(_setSubtitleTrack(track)),
                     ),
                   (
+                    label: 'Dual subtitles',
+                    selected: _secondaryTrack != null,
+                    onTap: _showDualSubtitleSettings,
+                  ),
+                  (
                     label: context.l10n.load_own_subtitles,
                     selected: false,
                     onTap: () async {
@@ -3518,41 +3558,246 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     if (mounted) _tvReveal.value++;
   }
 
+  SubtitleLayers get _subtitleLayers => SubtitleLayers(
+    secondaryLines: _secondaryTrack == null ? null : _secondaryLines,
+    primaryStyle: _primaryLayer,
+    secondaryStyle: _secondaryLayer,
+    secondaryOnTop: _secondaryOnTop,
+    maskTranslation: _maskTranslation,
+    hidden: _hideBothSubtitles,
+    primaryHighlight: _tvSubtitleHighlight,
+    secondaryHighlight: _tvTranslationHighlight,
+  );
+
+  void _changeSubtitleSettings(VoidCallback change) {
+    if (!mounted) return;
+    setState(change);
+    _subtitleSettingsRevision.value++;
+  }
+
+  Future<void> _selectSecondarySubtitle(SubtitleTrack? track) async {
+    if (_loadingSecondary || track == _secondaryTrack) return;
+    _changeSubtitleSettings(() => _loadingSecondary = true);
+    final native = _player.platform;
+    try {
+      final useNative = track != null && !track.uri && !track.data;
+      final source = Uri.tryParse(_firstVid.url);
+      final target = track == null ? null : Uri.tryParse(track.id);
+      final sameOrigin =
+          source != null &&
+          target != null &&
+          source.scheme == target.scheme &&
+          source.host == target.host &&
+          source.port == target.port;
+      final cues = track != null && !useNative
+          ? await loadSecondarySubtitleCues(
+              track,
+              headers: sameOrigin ? _firstVid.headers ?? const {} : const {},
+            )
+          : const <AnimeSubtitleCue>[];
+      if (!mounted) return;
+      if (track != null && !useNative && cues.isEmpty) {
+        throw const FormatException('No readable text cues were found.');
+      }
+      if (useNative && native is! NativePlayer) {
+        throw const FormatException(
+          'Choose a separate subtitle file for the translation.',
+        );
+      }
+      if (native is NativePlayer) {
+        await native.setProperty('secondary-sub-visibility', 'no');
+        await native.setProperty('secondary-sid', useNative ? track.id : 'no');
+        if (useNative) {
+          await native.setProperty(
+            'secondary-sub-delay',
+            '${_secondaryDelay / 1000}',
+          );
+        }
+      }
+      if (!mounted) return;
+      _embeddedSubtitleTimer?.cancel();
+      _secondaryLines.value = const [];
+      _changeSubtitleSettings(() {
+        _secondaryTrack = track;
+        _secondaryCues = cues;
+      });
+      if (useNative && native is NativePlayer) {
+        _embeddedSubtitleTimer = Timer.periodic(
+          const Duration(milliseconds: 125),
+          (_) => unawaited(_readEmbeddedSecondary(native, track)),
+        );
+        unawaited(_readEmbeddedSecondary(native, track));
+      } else {
+        _updateSecondaryCues(_currentPosition.value);
+      }
+    } on FormatException catch (error) {
+      if (mounted) botToast(error.message.toString());
+    } catch (_) {
+      if (mounted) botToast('Could not load the translation subtitle.');
+    } finally {
+      _changeSubtitleSettings(() => _loadingSecondary = false);
+    }
+  }
+
+  Future<void> _readEmbeddedSecondary(
+    NativePlayer player,
+    SubtitleTrack track,
+  ) async {
+    if (_readingSecondaryText) return;
+    _readingSecondaryText = true;
+    try {
+      var text = '';
+      try {
+        text = await player.getProperty('secondary-sub-text');
+      } catch (_) {
+        // mpv reports the property unavailable between cues.
+      }
+      if (mounted && _secondaryTrack == track) _setSecondaryText(text);
+    } finally {
+      _readingSecondaryText = false;
+    }
+  }
+
+  void _updateSecondaryCues(Duration position) {
+    if (_secondaryCues.isEmpty) return;
+    final index = activeSubtitleCueIndex(
+      cues: _secondaryCues,
+      playbackPosition: position,
+      subtitleDelayMs: _secondaryDelay,
+    );
+    _setSecondaryText(index < 0 ? '' : _secondaryCues[index].text);
+  }
+
+  void _setSecondaryText(String text) {
+    final lines = text.trim().isEmpty ? const <String>[] : text.split('\n');
+    if (!listEquals(lines, _secondaryLines.value))
+      _secondaryLines.value = lines;
+  }
+
+  Future<void> _showDualSubtitleSettings() async {
+    final primary = await _activeSubtitleTrack();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => ValueListenableBuilder<int>(
+        valueListenable: _subtitleSettingsRevision,
+        builder: (context, _, _) => DualSubtitleSettings(
+          tracks:
+              {
+                    ..._subtitleTrackOptions().map((item) => item.subtitle!),
+                    ..._jimakuSubtitleTracks,
+                  }
+                  .where(
+                    (track) =>
+                        track.id != 'no' &&
+                        track.id != 'auto' &&
+                        track != primary &&
+                        !isBitmapSubtitleCodec(track.codec),
+                  )
+                  .toList(),
+          activeTrack: _secondaryTrack,
+          onTrack: (track) => unawaited(_selectSecondarySubtitle(track)),
+          onLoadFile: () async {
+            try {
+              final file = await FilePicker.pickFile();
+              final filePath = file?.path;
+              if (mounted && filePath != null) {
+                await _selectSecondarySubtitle(
+                  SubtitleTrack.uri(filePath, title: file!.name),
+                );
+              }
+            } catch (_) {
+              if (mounted) botToast('Could not open the subtitle file.');
+            }
+          },
+          primary: _primaryLayer,
+          translation: _secondaryLayer,
+          primaryDelay: _subDelay,
+          translationDelay: _secondaryDelay,
+          onPrimaryStyle: (style) {
+            _changeSubtitleSettings(() => _primaryLayer = style);
+            _syncNativeSubtitlePaintSoon();
+          },
+          onTranslationStyle: (style) =>
+              _changeSubtitleSettings(() => _secondaryLayer = style),
+          onPrimaryDelay: (value) => _changeSubtitleSettings(
+            () => _subDelayController.text = '$value',
+          ),
+          onTranslationDelay: (value) {
+            _changeSubtitleSettings(() => _secondaryDelay = value);
+            final player = _player.platform;
+            if (_embeddedSubtitleTimer != null && player is NativePlayer) {
+              unawaited(
+                player.setProperty('secondary-sub-delay', '${value / 1000}'),
+              );
+            }
+            _updateSecondaryCues(_currentPosition.value);
+          },
+          hidden: _hideBothSubtitles,
+          translationOnTop: _secondaryOnTop,
+          maskTranslation: _maskTranslation,
+          onHide: (value) {
+            _changeSubtitleSettings(() => _hideBothSubtitles = value);
+            _syncNativeSubtitlePaintSoon();
+          },
+          onSwap: (value) =>
+              _changeSubtitleSettings(() => _secondaryOnTop = value),
+          onMaskTranslation: (value) =>
+              _changeSubtitleSettings(() => _maskTranslation = value),
+          loading: _loadingSecondary,
+        ),
+      ),
+    );
+  }
+
   bool _tryTvWordLookup() {
     if (_player.state.playing || _wordLookupOpen) return false;
-    final text = displayedSubtitleText(_player.state.subtitle);
-    if (text.trim().isEmpty) return false;
-    unawaited(_showTvWordLookup(text));
+    if (_hideBothSubtitles) return false;
+    final subtitles = <TvLookupSubtitle>[
+      if (_primaryLayer.visible)
+        (
+          text: displayedSubtitleText(_player.state.subtitle),
+          translation: false,
+        ),
+      if (_secondaryLayer.visible && !_maskTranslation)
+        (text: displayedSubtitleText(_secondaryLines.value), translation: true),
+    ].where((line) => line.text.trim().isNotEmpty).toList();
+    if (subtitles.isEmpty) return false;
+    unawaited(_showTvWordLookup(subtitles));
     return true;
   }
 
-  Future<void> _showTvWordLookup(String text) async {
+  Future<void> _showTvWordLookup(List<TvLookupSubtitle> subtitles) async {
     _wordLookupOpen = true;
     _tvControlsKey.currentState?.dismiss();
     final profile = _subtitleLookupProfile();
-    final miningContext = _subtitleMiningContext(text);
     bool? resume;
     try {
       resume = await showGeneralDialog<bool>(
         context: context,
         barrierColor: Colors.transparent,
         pageBuilder: (_, _, _) => TvSubtitleLookup(
-          text: text,
+          subtitles: subtitles,
           profile: profile,
-          miningContext: miningContext,
-          onHighlight: (start, end) {
-            if (mounted) {
-              setState(
-                () =>
-                    _tvSubtitleHighlight = (text: text, start: start, end: end),
-              );
-            }
+          miningContext: _subtitleMiningContext,
+          onHighlight: (line, start, end) {
+            if (!mounted) return;
+            final highlight = (text: line.text, start: start, end: end);
+            setState(() {
+              _tvSubtitleHighlight = line.translation ? null : highlight;
+              _tvTranslationHighlight = line.translation ? highlight : null;
+            });
           },
         ),
       );
     } finally {
       _wordLookupOpen = false;
-      if (mounted) setState(() => _tvSubtitleHighlight = null);
+      if (mounted) {
+        setState(() {
+          _tvSubtitleHighlight = null;
+          _tvTranslationHighlight = null;
+        });
+      }
     }
     if (resume == true && mounted) await _player.play();
   }
@@ -3564,9 +3809,9 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
         return Stack(
           fit: StackFit.expand,
           children: [
-            CustomSubtitleView(
+            AnimeSubtitleLayers(
               controller: _controller,
-              remoteHighlight: _tvSubtitleHighlight,
+              layers: _subtitleLayers,
               configuration: SubtitleViewConfiguration(
                 style: subtileTextStyle(ref),
                 padding: const EdgeInsets.fromLTRB(32, 0, 32, 76),
@@ -3647,6 +3892,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
                           desktopFullScreenPlayer:
                               widget.desktopFullScreenPlayer,
                           chapterMarks: _chapterMarks,
+                          subtitleLayers: _subtitleLayers,
                           subtitleMiningContextBuilder: _subtitleMiningContext,
                           subtitleLookupProfileBuilder: _subtitleLookupProfile,
                           videoOcrActive: _videoOcrBytes != null,
@@ -3661,6 +3907,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
                           ),
                           chapterMarks: _chapterMarks,
                           isLocked: _controlsLocked,
+                          subtitleLayers: _subtitleLayers,
                           subtitleMiningContextBuilder: _subtitleMiningContext,
                           subtitleLookupProfileBuilder: _subtitleLookupProfile,
                         ),
