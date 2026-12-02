@@ -2,7 +2,7 @@ name: mangayomi
 description: Free and open source manga reader and anime streaming
   cross-plateform app inspired by Tachiyomi and Aniyomi.
 publish_to: "none"
-version: 1.3.0-beta.9+232
+version: 1.3.0-beta.10+233
 
 environment:
   sdk: ^3.14.0
@@ -116,9 +116,10 @@ dependencies:
   table_calendar: ^3.2.0
   local_auth: ^3.0.1
   wakelock_plus: ^1.4.0
+  # The original remote is unavailable; this fork preserves the pinned commit.
   m_extension_server:
     git:
-      url: https://github.com/kodjodevf/m_extension_server.git
+      url: https://github.com/alexanderclin/m_extension_server.git
       ref: 6c48ad82116b64384a977a179334570d0986c498
   flutter_tts: ^4.2.5
   code_assets: ^2.0.0
