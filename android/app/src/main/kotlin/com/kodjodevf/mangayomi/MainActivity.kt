@@ -68,6 +68,32 @@ class MainActivity: FlutterFragmentActivity() {
             }
         }
 
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.kodjodevf.mangayomi.sentence_audio",
+            StandardMethodCodec.INSTANCE,
+            flutterEngine.dartExecutor.binaryMessenger.makeBackgroundTaskQueue()
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "capture") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            try {
+                val source = requireNotNull(call.argument<String>("source"))
+                val startUs = requireNotNull(call.argument<Number>("startUs")).toLong()
+                val endUs = requireNotNull(call.argument<Number>("endUs")).toLong()
+                val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
+                val audioTrack = call.argument<Number>("track")?.toInt()
+                result.success(
+                    SentenceAudioCapture.extract(applicationContext, source, headers, startUs, endUs, audioTrack)
+                )
+            } catch (e: IllegalArgumentException) {
+                result.error("unsupported_audio", e.message, null)
+            } catch (_: Exception) {
+                result.error("capture_failed", "Could not capture sentence audio from this source.", null)
+            }
+        }
+
         volumeKeysChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.kodjodevf.mangayomi.volume_keys"

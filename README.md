@@ -128,8 +128,9 @@ from Anki** to check the connection and load available decks and note types.
 
 Pause on a subtitle and press **Up** to look up a word. Move down through the
 definition to focus **Play word audio**, then press **Right** to reach
-**Add to Anki**. Choose **Sync after adding** in Anki settings to trigger
-desktop Anki’s own AnkiWeb sync after a successful export.
+**Add to Anki**. Sentence audio is saved as an M4A clip when Android
+can read the source's AAC track. Choose **Sync after adding a note** in
+Anki settings to trigger desktop Anki’s own AnkiWeb sync after export.
 
 ### Anki on iOS
 

@@ -1986,32 +1986,39 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                     _ankiAudioPreferences.copyWith(enabled: value),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: DropdownButtonFormField<AnkiSentenceAudioFormat>(
-                    initialValue: _ankiProfile.sentenceAudioFormat,
-                    decoration: const InputDecoration(
-                      labelText: 'Sentence audio format',
-                      prefixIcon: Icon(Icons.record_voice_over_outlined),
+                if (defaultTargetPlatform == TargetPlatform.android)
+                  const ListTile(
+                    leading: Icon(Icons.record_voice_over_outlined),
+                    title: Text('Sentence audio format'),
+                    subtitle: Text('M4A for supported AAC tracks'),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: DropdownButtonFormField<AnkiSentenceAudioFormat>(
+                      initialValue: _ankiProfile.sentenceAudioFormat,
+                      decoration: const InputDecoration(
+                        labelText: 'Sentence audio format',
+                        prefixIcon: Icon(Icons.record_voice_over_outlined),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: AnkiSentenceAudioFormat.mp3,
+                          child: Text('MP3'),
+                        ),
+                        DropdownMenuItem(
+                          value: AnkiSentenceAudioFormat.opus,
+                          child: Text('Opus'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        _saveAnki(
+                          _ankiProfile.copyWith(sentenceAudioFormat: value),
+                        );
+                      },
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: AnkiSentenceAudioFormat.mp3,
-                        child: Text('MP3'),
-                      ),
-                      DropdownMenuItem(
-                        value: AnkiSentenceAudioFormat.opus,
-                        child: Text('Opus'),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      _saveAnki(
-                        _ankiProfile.copyWith(sentenceAudioFormat: value),
-                      );
-                    },
                   ),
-                ),
                 for (final indexed
                     in _ankiAudioPreferences.effectiveSources.indexed)
                   ListTile(
