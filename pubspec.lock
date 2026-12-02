@@ -1149,8 +1149,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "6c48ad82116b64384a977a179334570d0986c498"
-      resolved-ref: "6c48ad82116b64384a977a179334570d0986c498"
+      ref: "60f387548dfce7a79c674b0f406b58ca05853e27"
+      resolved-ref: "60f387548dfce7a79c674b0f406b58ca05853e27"
       url: "https://github.com/alexanderclin/m_extension_server.git"
     source: git
     version: "0.1.2"
