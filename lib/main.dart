@@ -417,6 +417,17 @@ class MyApp extends ConsumerStatefulWidget {
   ConsumerState<MyApp> createState() => _MyAppState();
 }
 
+void _activateTvDeepLinkDialog(BuildContext context) {
+  if (!isTv) return;
+  // The TV shell may restore rail focus after the dialog's autofocus runs.
+  // Once the dialog has entered, activate its scope and its focused button.
+  Future<void>.delayed(const Duration(milliseconds: 300), () {
+    if (!context.mounted) return;
+    final scope = FocusScope.of(context);
+    if (!scope.hasFocus) scope.requestFocus();
+  });
+}
+
 class _MyAppState extends ConsumerState<MyApp>
     with
         WidgetsBindingObserver,
@@ -858,7 +869,9 @@ class _MyAppState extends ConsumerState<MyApp>
         if (sourcesToAdd.isEmpty) return;
         showDialog(
           context: navigatorKey.currentContext!,
+          requestFocus: isTv ? true : null,
           builder: (BuildContext context) {
+            _activateTvDeepLinkDialog(context);
             return ShioriDialog(
               title: l10n.add_repo,
               content: SingleChildScrollView(
@@ -890,6 +903,7 @@ class _MyAppState extends ConsumerState<MyApp>
               actions: [
                 ShioriButton.quiet(
                   label: l10n.cancel,
+                  autofocus: isTv,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
                 ShioriButton(
@@ -985,7 +999,9 @@ class _MyAppState extends ConsumerState<MyApp>
             ].where((s) => s.$2?.trim().isNotEmpty ?? false);
             await showDialog(
               context: navigatorKey.currentContext!,
+              requestFocus: isTv ? true : null,
               builder: (BuildContext context) {
+                _activateTvDeepLinkDialog(context);
                 return ShioriDialog(
                   title: l10n.custom_buttons_add,
                   content: SingleChildScrollView(
@@ -1029,6 +1045,7 @@ class _MyAppState extends ConsumerState<MyApp>
                   actions: [
                     ShioriButton.quiet(
                       label: l10n.cancel,
+                      autofocus: isTv,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                     ShioriButton(
