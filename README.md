@@ -129,6 +129,17 @@ Japanese word audio is enabled by default with JapanesePod101, Jisho.org, and
 LanguagePod101. Audio sources are ordered fallbacks: add, remove, edit, or move
 multiple built-in and custom URL/JSON sources from the same Anki settings page.
 
+### Chimahon sync on Android
+
+WebDAV is available under **More → Settings → Syncing → Chimahon sync service**.
+Google Drive on Android requires a **TVs and Limited Input devices** OAuth
+client registered in the same Google Cloud project as the existing Chimahon
+client. Build the Android app with
+`--dart-define=CHIMAHON_GOOGLE_DEVICE_CLIENT_ID=…` and
+`--dart-define=CHIMAHON_GOOGLE_DEVICE_CLIENT_SECRET=…` using that client’s
+settings. Select **Google Drive** and open the address displayed on the TV
+on another device to enter the sign-in code.
+
 # Contributing
 
 Contributions are welcome!

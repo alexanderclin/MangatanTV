@@ -33,6 +33,8 @@ String safeSyncUserMessage(
       'invalid_grant' =>
         'Google Drive authorization expired. Reconnect Google Drive.',
       'callback_timeout' => 'Google Drive sign-in timed out. Try again.',
+      'expired_token' =>
+        'The Google code expired. Connect again for a new code.',
       'browser_launch_failed' =>
         'Could not open Google sign-in. Check your browser and try again.',
       'access_denied' => 'Google Drive sign-in was cancelled.',

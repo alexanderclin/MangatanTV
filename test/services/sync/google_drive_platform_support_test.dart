@@ -4,11 +4,24 @@ import 'package:mangayomi/main.dart';
 import 'package:mangayomi/services/sync/google_drive_platform_support.dart';
 
 void main() {
-  test('Google Drive Chimahon sync uses one shared desktop platform set', () {
+  test('Android Drive sync requires device OAuth configuration', () {
     expect(supportsGoogleDriveChimahonSync(TargetPlatform.macOS), isTrue);
     expect(supportsGoogleDriveChimahonSync(TargetPlatform.windows), isTrue);
     expect(supportsGoogleDriveChimahonSync(TargetPlatform.linux), isTrue);
-    expect(supportsGoogleDriveChimahonSync(TargetPlatform.android), isFalse);
+    expect(
+      supportsGoogleDriveChimahonSync(
+        TargetPlatform.android,
+        androidDeviceClientConfigured: false,
+      ),
+      isFalse,
+    );
+    expect(
+      supportsGoogleDriveChimahonSync(
+        TargetPlatform.android,
+        androidDeviceClientConfigured: true,
+      ),
+      isTrue,
+    );
     expect(supportsGoogleDriveChimahonSync(TargetPlatform.iOS), isFalse);
     expect(supportsGoogleDriveChimahonSync(TargetPlatform.fuchsia), isFalse);
   });
