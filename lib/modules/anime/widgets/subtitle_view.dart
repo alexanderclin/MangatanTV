@@ -35,6 +35,7 @@ class CustomSubtitleView extends ConsumerStatefulWidget {
   final Future<DictionaryProfile> Function()? lookupProfileBuilder;
   final bool paintSubtitle;
   final double verticalOffset;
+  final ({String text, int start, int end})? remoteHighlight;
 
   const CustomSubtitleView({
     super.key,
@@ -44,6 +45,7 @@ class CustomSubtitleView extends ConsumerStatefulWidget {
     this.lookupProfileBuilder,
     this.paintSubtitle = true,
     this.verticalOffset = 0,
+    this.remoteHighlight,
   });
 
   @override
@@ -572,13 +574,9 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
         final textScaler =
             widget.configuration.textScaler ??
             TextScaler.linear(textScaleFactor);
-        final subtitleText = applySubtitleRegexFilters(
-          [
-            for (final line in subtitle)
-              if (line.trim().isNotEmpty) line.trim(),
-          ].join('\n'),
-          SubtitleRegexFilterState.options.value,
-        );
+        final subtitleText = displayedSubtitleText(subtitle);
+        final remoteHighlight = widget.remoteHighlight;
+        final highlightRemotely = remoteHighlight?.text == subtitleText;
         final rawSubtitleStyle = widget.paintSubtitle
             ? style
             : style.copyWith(
@@ -594,8 +592,12 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
           textScaler: textScaler,
           outlineColor: _subtitleOutlineColor(rawSubtitleStyle),
           outlineWidth: _subtitleOutlineWidth(rawSubtitleStyle),
-          highlightStart: _highlightStart,
-          highlightEnd: _highlightEnd,
+          highlightStart: highlightRemotely
+              ? remoteHighlight!.start
+              : _highlightStart,
+          highlightEnd: highlightRemotely
+              ? remoteHighlight!.end
+              : _highlightEnd,
         );
         return AnimatedPadding(
           padding: padding,
@@ -656,6 +658,14 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
     );
   }
 }
+
+String displayedSubtitleText(List<String> lines) => applySubtitleRegexFilters(
+  [
+    for (final line in lines)
+      if (line.trim().isNotEmpty) line.trim(),
+  ].join('\n'),
+  SubtitleRegexFilterState.options.value,
+);
 
 @visibleForTesting
 bool subtitleHighlightDismissalIsCurrent({
