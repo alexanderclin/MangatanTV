@@ -31,8 +31,6 @@ class TvPlayerControls extends StatefulWidget {
     required this.onSettings,
     required this.hasNext,
     required this.onNext,
-    required this.qualityListenable,
-    required this.buildQualityOptions,
     required this.speedListenable,
     required this.onSetSpeed,
   });
@@ -43,23 +41,19 @@ class TvPlayerControls extends StatefulWidget {
   final String episodeLabel;
   final VoidCallback onBack;
   final VoidCallback onRestart;
-  final VoidCallback onSettings;
+  final void Function([String? category]) onSettings;
   final bool hasNext;
   final VoidCallback? onNext;
-  // Quality = the source video list (e.g. "1080p Sub"/"1080p Dub") — the real
-  // dub/sub control here. Rebuilt when [qualityListenable] fires.
-  final Listenable qualityListenable;
-  final List<TvTrackOption> Function() buildQualityOptions;
   // Playback speed: routed through the parent so its own speed notifier (used by
   // the hold-to-2x gesture) stays in sync rather than calling setRate directly.
   final ValueListenable<double> speedListenable;
   final ValueChanged<double> onSetSpeed;
 
   @override
-  State<TvPlayerControls> createState() => _TvPlayerControlsState();
+  State<TvPlayerControls> createState() => TvPlayerControlsState();
 }
 
-class _TvPlayerControlsState extends State<TvPlayerControls> {
+class TvPlayerControlsState extends State<TvPlayerControls> {
   bool _visible = true;
   Timer? _hideTimer;
   final FocusScopeNode _scope = FocusScopeNode(debugLabel: 'tvPlayer');
@@ -145,6 +139,12 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
 
   // Hide the control panel and park focus on the root node so a key press can
   // still wake it (Back also dismisses the panel before leaving the player).
+  bool dismiss() {
+    if (!_visible) return false;
+    _hideNow();
+    return true;
+  }
+
   void _hideNow() {
     _hideTimer?.cancel();
     if (!mounted || !_visible) return;
@@ -356,12 +356,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                                   child: Align(
                                     alignment: AlignmentDirectional.centerEnd,
                                     child: TvPlayerPillBar(
-                                      player: widget.player,
                                       accent: accent,
-                                      qualityListenable:
-                                          widget.qualityListenable,
-                                      buildQualityOptions:
-                                          widget.buildQualityOptions,
                                       onSettings: widget.onSettings,
                                       speedListenable: widget.speedListenable,
                                       onSetSpeed: widget.onSetSpeed,
