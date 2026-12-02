@@ -146,6 +146,12 @@ class SettingsScreen extends StatelessWidget {
                   icon: Symbols.style_rounded,
                   onTap: () => context.push('/ankiSettings'),
                 ),
+                ListTileWidget(
+                  title: 'Renshuu',
+                  subtitle: 'Export dictionary words to a list or schedule',
+                  icon: Symbols.playlist_add_rounded,
+                  onTap: () => context.push('/renshuuSettings'),
+                ),
               ],
             ),
             ShioriSettingsGroup(

@@ -80,6 +80,7 @@ import 'package:mangayomi/modules/mining/widgets/dictionary_lookup_popup.dart';
 import 'package:mangayomi/modules/more/statistics/immersion_stats_data.dart';
 import 'package:mangayomi/modules/more/statistics/immersion_stats_screen.dart';
 import 'package:mangayomi/modules/more/statistics/immersion_stats_titles_screen.dart';
+import 'package:mangayomi/modules/more/settings/dictionary/renshuu_settings_screen.dart';
 import 'package:mangayomi/modules/more/settings/dictionary/dictionary_screen.dart';
 import 'package:mangayomi/modules/more/settings/dictionary/dictionary_settings_section.dart';
 import 'package:mangayomi/modules/more/settings/ocr/ocr_settings_screen.dart';
@@ -355,6 +356,10 @@ class RouterNotifier extends ChangeNotifier {
     _genericRoute(
       name: "ankiSettings",
       child: const DictionaryScreen(section: DictionarySettingsSection.anki),
+    ),
+    _genericRoute(
+      name: "renshuuSettings",
+      child: const RenshuuSettingsScreen(),
     ),
     _genericRoute<int>(
       name: "readerSettingsSection",
