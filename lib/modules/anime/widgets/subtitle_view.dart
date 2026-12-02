@@ -35,6 +35,7 @@ class CustomSubtitleView extends ConsumerStatefulWidget {
   final Future<DictionaryProfile> Function()? lookupProfileBuilder;
   final bool paintSubtitle;
   final double verticalOffset;
+  final List<String>? subtitleOverride;
   final ({String text, int start, int end})? remoteHighlight;
 
   const CustomSubtitleView({
@@ -45,6 +46,7 @@ class CustomSubtitleView extends ConsumerStatefulWidget {
     this.lookupProfileBuilder,
     this.paintSubtitle = true,
     this.verticalOffset = 0,
+    this.subtitleOverride,
     this.remoteHighlight,
   });
 
@@ -574,7 +576,9 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
         final textScaler =
             widget.configuration.textScaler ??
             TextScaler.linear(textScaleFactor);
-        final subtitleText = displayedSubtitleText(subtitle);
+        final subtitleText = displayedSubtitleText(
+          widget.subtitleOverride ?? subtitle,
+        );
         final remoteHighlight = widget.remoteHighlight;
         final highlightRemotely = remoteHighlight?.text == subtitleText;
         final rawSubtitleStyle = widget.paintSubtitle

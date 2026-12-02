@@ -12,6 +12,7 @@ import 'package:mangayomi/modules/anime/widgets/mobile_player_controls_layout.da
 import 'package:mangayomi/modules/anime/widgets/mobile_seek_indicator.dart';
 import 'package:mangayomi/modules/anime/widgets/player_overlay_surface.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_view.dart';
+import 'package:mangayomi/modules/anime/widgets/anime_subtitle_layers.dart';
 import 'package:mangayomi/modules/anime/widgets/temporary_playback_speed_selector.dart';
 import 'package:mangayomi/modules/more/settings/player/providers/player_state_provider.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
@@ -37,6 +38,7 @@ class MobileControllerWidget extends ConsumerStatefulWidget {
   final Widget primaryButtonBarWidget;
   final Widget bottomButtonBarWidget;
   final ValueNotifier<List<(String, int)>> chapterMarks;
+  final SubtitleLayers? subtitleLayers;
   final Future<MiningContext> Function(String text)?
   subtitleMiningContextBuilder;
 
@@ -56,6 +58,7 @@ class MobileControllerWidget extends ConsumerStatefulWidget {
     required this.bottomButtonBarWidget,
     required this.chapterMarks,
     this.subtitleMiningContextBuilder,
+    this.subtitleLayers,
     this.subtitleLookupProfileBuilder,
     this.isLocked,
   });
@@ -865,13 +868,13 @@ class _MobileControllerWidgetState
           builder: (context, ref, _) {
             final subtitleSettings = ref.watch(subtitleSettingsStateProvider);
             return Positioned(
-              child: CustomSubtitleView(
+              child: AnimeSubtitleLayers(
                 controller: widget.videoController,
                 configuration: SubtitleViewConfiguration(
                   style: subtileTextStyle(ref),
                   padding: EdgeInsets.fromLTRB(16, 0, 16, _subtitleBottomInset),
                 ),
-                paintSubtitle: true,
+                layers: widget.subtitleLayers,
                 verticalOffset: (subtitleSettings.position ?? 0).toDouble(),
                 miningContextBuilder: widget.subtitleMiningContextBuilder,
                 lookupProfileBuilder: widget.subtitleLookupProfileBuilder,
