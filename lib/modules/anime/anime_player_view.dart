@@ -33,6 +33,7 @@ import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/models/video.dart' as vid;
 import 'package:mangayomi/modules/anime/providers/anime_player_controller_provider.dart';
 import 'package:mangayomi/modules/anime/providers/auto_play_next_provider.dart';
+import 'package:mangayomi/modules/anime/providers/state_provider.dart';
 import 'package:mangayomi/modules/anime/utils/audio_track_fallback.dart';
 import 'package:mangayomi/modules/anime/utils/audio_track_label.dart';
 import 'package:mangayomi/modules/anime/utils/playback_error_report.dart';
@@ -48,6 +49,9 @@ import 'package:mangayomi/modules/anime/widgets/jimaku_subtitle_dialog.dart';
 import 'package:mangayomi/modules/library/providers/local_archive.dart';
 import 'package:mangayomi/modules/reader_common/widgets/btn_chapter_list_dialog.dart';
 import 'package:mangayomi/modules/anime/widgets/mobile.dart';
+import 'package:mangayomi/modules/anime/widgets/tv_player_controls.dart';
+import 'package:mangayomi/modules/anime/widgets/tv_player_settings_panel.dart';
+import 'package:mangayomi/modules/main_view/providers/tv_mode_provider.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_view.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_setting_widget.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_cue_list.dart';
@@ -353,6 +357,12 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   final ValueNotifier<bool> _isDoubleSpeed = ValueNotifier(false);
 
   /// The phone's control lock: while on, only the way out of it shows.
+  final _tvControlsKey = GlobalKey<TvPlayerControlsState>();
+  final _tvSettingsFocus = FocusNode(debugLabel: 'TV settings');
+  final _tvVideoFocus = FocusNode(debugLabel: 'TV video');
+  final _tvReveal = ValueNotifier(0);
+  bool _changingVideoQuality = false;
+
   final ValueNotifier<bool> _controlsLocked = ValueNotifier(false);
   late final ValueNotifier<Duration> _currentPosition = ValueNotifier(
     _streamController.getCurrentPosition(),
@@ -879,6 +889,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
   }
 
   Future<void> _handleEscape() async {
+    if (_tvControlsKey.currentState?.dismiss() ?? false) return;
     if (isDesktop && ref.read(fullscreenProvider)) {
       await _exitDesktopFullScreen();
       return;
@@ -2204,6 +2215,9 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
         );
       }),
     );
+    _tvSettingsFocus.dispose();
+    _tvVideoFocus.dispose();
+    _tvReveal.dispose();
     _currentPosition.dispose();
     _currentTotalDuration.dispose();
     _video.dispose();
@@ -2282,7 +2296,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     ],
   );
 
-  Widget _videoQualityWidget(BuildContext context) {
+  List<VideoPrefs> _videoQualityOptions() {
     List<VideoPrefs> videoQuality = _player.state.tracks.video
         .where(
           (element) => element.w != null && element.h != null && widget.isLocal,
@@ -2303,46 +2317,51 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
       }
     }
 
+    return videoQuality;
+  }
+
+  Future<void> _selectVideoQuality(VideoPrefs quality) async {
+    final track = quality.videoTrack!;
+    if (_video.value?.videoTrack?.id == track.id || _changingVideoQuality)
+      return;
+    _changingVideoQuality = true;
+    try {
+      final position = _currentPosition.value;
+      _video.value = quality;
+      if (quality.isLocal && widget.isLocal) {
+        await _player.setVideoTrack(track);
+      } else {
+        _rememberVideoStreamPreference(track.title ?? '');
+        _firstVid = widget.videos.firstWhere(
+          (video) => video.url == track.id,
+          orElse: () => _firstVid,
+        );
+        _initSubtitleAndAudio = false;
+        await _openMedia(quality, position);
+        await _initializeSubtitleAndAudio();
+      }
+    } finally {
+      _changingVideoQuality = false;
+    }
+  }
+
+  Widget _videoQualityWidget(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 12),
       child: Column(
-        children: videoQuality.map((quality) {
-          final selected =
-              _video.value!.videoTrack!.title == quality.videoTrack!.title ||
-              widget.isLocal;
-          return GestureDetector(
-            child: textWidget(
-              widget.isLocal ? _firstVid.quality : quality.videoTrack!.title!,
-              selected,
+        children: [
+          for (final quality in _videoQualityOptions())
+            GestureDetector(
+              child: textWidget(
+                quality.videoTrack!.title ?? _firstVid.quality,
+                _video.value?.videoTrack?.id == quality.videoTrack!.id,
+              ),
+              onTap: () async {
+                await _selectVideoQuality(quality);
+                if (context.mounted) Navigator.pop(context);
+              },
             ),
-            onTap: () async {
-              if (_video.value?.videoTrack?.id == quality.videoTrack?.id) {
-                Navigator.pop(context);
-                return;
-              }
-              _video.value = quality;
-              final preference = quality.videoTrack?.title ?? '';
-              _rememberVideoStreamPreference(preference);
-              for (final video in widget.videos) {
-                if (video.url == quality.videoTrack?.id) {
-                  _firstVid = video;
-                  break;
-                }
-              }
-              await _player.stop();
-              if (quality.isLocal && widget.isLocal) {
-                await _player.setVideoTrack(quality.videoTrack!);
-                _initSubtitleAndAudio = true;
-              } else {
-                _initSubtitleAndAudio = false;
-                await _openMedia(quality);
-                await _initializeSubtitleAndAudio();
-              }
-              if (!context.mounted) return;
-              Navigator.pop(context);
-            },
-          );
-        }).toList(),
+        ],
       ),
     );
   }
@@ -2422,12 +2441,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     }
   }
 
-  Widget _videoSubtitle(
-    BuildContext context,
-    Function(bool) hasSubtitleTrack, {
-    required SubtitleTrack activeSubtitle,
-    required VoidCallback onSearchJimaku,
-  }) {
+  List<VideoPrefs> _subtitleTrackOptions() {
     List<VideoPrefs> videoSubtitle = _player.state.tracks.subtitle
         .toList()
         .map((e) => VideoPrefs(isLocal: true, subtitle: e))
@@ -2458,6 +2472,16 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
         }
       }
     }
+    return videoSubtitle;
+  }
+
+  Widget _videoSubtitle(
+    BuildContext context,
+    Function(bool) hasSubtitleTrack, {
+    required SubtitleTrack activeSubtitle,
+    required VoidCallback onSearchJimaku,
+  }) {
+    var videoSubtitle = _subtitleTrackOptions();
     final subtitle = activeSubtitle;
     final subtitleOff = subtitle.id == 'no' || subtitle.id == 'auto';
     final activeTitle =
@@ -2686,7 +2710,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     );
   }
 
-  Widget _videoAudios(BuildContext context) {
+  List<VideoPrefs> _audioTrackOptions() {
     List<VideoPrefs> videoAudio = _player.state.tracks.audio
         .toList()
         .map((e) => VideoPrefs(isLocal: true, audio: e))
@@ -2712,6 +2736,11 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
         }
       }
     }
+    return videoAudio;
+  }
+
+  Widget _videoAudios(BuildContext context) {
+    var videoAudio = _audioTrackOptions();
     final audio = _player.state.track.audio;
     videoAudio = videoAudio
         .map((e) {
@@ -3381,7 +3410,151 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     );
   }
 
+  Future<void> _showTvPlayerSettings([String? category]) async {
+    await showGeneralDialog<void>(
+      context: context,
+      barrierColor: Colors.transparent,
+      pageBuilder: (dialogContext, _, _) => Material(
+        color: Colors.transparent,
+        child: Row(
+          children: [
+            Expanded(
+              child: TvVideoFocusFrame(
+                accent: context.shiori.color.accentInk,
+                player: _player,
+                focusNode: _tvVideoFocus,
+                onSelect: _player.playOrPause,
+                onExitRight: _tvSettingsFocus.requestFocus,
+                child: const SizedBox.expand(),
+              ),
+            ),
+            TvPlayerSettingsPanel(
+              player: _player,
+              initialCategory: category,
+              qualityListenable: _video,
+              speedListenable: _playbackSpeed,
+              onSetSpeed: _setPlaybackSpeed,
+              selectedShaderListenable: _selectedShader,
+              qualityOptions: () => [
+                for (final quality in _videoQualityOptions())
+                  (
+                    label: quality.videoTrack!.title ?? _firstVid.quality,
+                    selected:
+                        _video.value?.videoTrack?.id == quality.videoTrack!.id,
+                    onTap: () => unawaited(_selectVideoQuality(quality)),
+                  ),
+              ],
+              subtitleOptions: () {
+                final active = _player.state.track.subtitle;
+                return [
+                  for (final track in {
+                    SubtitleTrack.no(),
+                    ..._subtitleTrackOptions()
+                        .map((option) => option.subtitle!)
+                        .where(
+                          (track) => track.id != 'auto' && track.id != 'no',
+                        ),
+                    ..._jimakuSubtitleTracks,
+                  })
+                    (
+                      label: track.id == 'no'
+                          ? 'Off'
+                          : track.title ?? track.language ?? track.id,
+                      selected:
+                          active == track ||
+                          (track.id == 'no' && active.id == 'auto'),
+                      onTap: () => unawaited(_setSubtitleTrack(track)),
+                    ),
+                  (
+                    label: context.l10n.load_own_subtitles,
+                    selected: false,
+                    onTap: () async {
+                      final file = await FilePicker.pickFile();
+                      final filePath = file?.path;
+                      if (mounted && filePath != null) {
+                        await _setSubtitleTrack(SubtitleTrack.uri(filePath));
+                      }
+                    },
+                  ),
+                  (
+                    label: 'Search Jimaku',
+                    selected: false,
+                    onTap: () async {
+                      final wasPlaying = _player.state.playing;
+                      await _player.pause();
+                      if (mounted) {
+                        await _showJimakuSubtitleDialog(
+                          resumePlayback: wasPlaying,
+                        );
+                      }
+                    },
+                  ),
+                ];
+              },
+              audioOptions: () => [
+                for (final track in {
+                  AudioTrack.no(),
+                  ..._audioTrackOptions()
+                      .map((option) => option.audio!)
+                      .where((track) => track.id != 'auto' && track.id != 'no'),
+                })
+                  (
+                    label: audioTrackLabel(track),
+                    selected: _player.state.track.audio == track,
+                    onTap: () => unawaited(_setAudioTrack(track)),
+                  ),
+              ],
+              headerFocusNode: _tvSettingsFocus,
+              onExitLeft: _tvVideoFocus.requestFocus,
+              onClose: () => Navigator.pop(dialogContext),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) _tvReveal.value++;
+  }
+
+  Widget _buildTvControls() {
+    return Consumer(
+      builder: (context, ref, _) {
+        final subtitleSettings = ref.watch(subtitleSettingsStateProvider);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomSubtitleView(
+              controller: _controller,
+              configuration: SubtitleViewConfiguration(
+                style: subtileTextStyle(ref),
+                padding: const EdgeInsets.fromLTRB(32, 0, 32, 76),
+              ),
+              verticalOffset: (subtitleSettings.position ?? 0).toDouble(),
+              miningContextBuilder: _subtitleMiningContext,
+              lookupProfileBuilder: _subtitleLookupProfile,
+            ),
+            TvPlayerControls(
+              key: _tvControlsKey,
+              player: _player,
+              revealControls: _tvReveal,
+              title: widget.episode.manga.value?.name ?? '',
+              episodeLabel: widget.episode.name ?? '',
+              onBack: _goBackToDetail,
+              onRestart: () => _player.seek(Duration.zero),
+              onSettings: _showTvPlayerSettings,
+              hasNext: _streamController.hasNextEpisode,
+              onNext: () =>
+                  pushToNewEpisode(context, _streamController.getNextEpisode()),
+              speedListenable: _playbackSpeed,
+              onSetSpeed: _setPlaybackSpeed,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _videoPlayer(BuildContext context) {
+    final useTvControls = isTv && ref.watch(tvPlayerStyleProvider);
     final fit = _fit.value;
     _resize(fit);
     final enableAniSkip = ref.read(enableAniSkipStateProvider);
@@ -3410,7 +3583,9 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
                   ),
                   fit: fit,
                   key: _key,
-                  controls: (state) => isDesktop
+                  controls: (state) => useTvControls
+                      ? _buildTvControls()
+                      : isDesktop
                       ? DesktopControllerWidget(
                           videoController: _controller,
                           topButtonBarWidget: _topButtonBar(context),

@@ -2,143 +2,64 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:mangayomi/modules/anime/widgets/tv_player_focusable.dart';
 
-/// A selectable option for the Quality group (source-provided video list).
-class TvTrackOption {
-  const TvTrackOption({
-    required this.label,
-    required this.selected,
-    required this.onSelect,
-  });
-  final String label;
-  final bool selected;
-  final VoidCallback onSelect;
-}
-
-/// The bottom pill bar: `Quality | Subtitles | Audio`, centered, current option
-/// in each group checked. Quality is the real dub/sub control here (it re-opens
-/// the stream at the chosen source video), so it comes first.
+/// Opens the shared track pages from the TV control bar.
 class TvPlayerPillBar extends StatelessWidget {
   const TvPlayerPillBar({
     super.key,
-    required this.player,
     required this.accent,
-    required this.qualityListenable,
-    required this.buildQualityOptions,
     required this.onSettings,
     required this.speedListenable,
     required this.onSetSpeed,
   });
 
-  final Player player;
   final Color accent;
-  final Listenable qualityListenable;
-  final List<TvTrackOption> Function() buildQualityOptions;
-  final VoidCallback onSettings;
+  final void Function([String? category]) onSettings;
   final ValueListenable<double> speedListenable;
   final ValueChanged<double> onSetSpeed;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: qualityListenable,
-      builder: (context, _) {
-        final quality = buildQualityOptions();
-        return StreamBuilder<Tracks>(
-          stream: player.stream.tracks,
-          initialData: player.state.tracks,
-          builder: (context, tracksSnap) {
-            final tracks = tracksSnap.data ?? player.state.tracks;
-            return StreamBuilder<Track>(
-              stream: player.stream.track,
-              initialData: player.state.track,
-              builder: (context, trackSnap) {
-                final current = trackSnap.data ?? player.state.track;
-                // Real subtitle tracks only (no "auto"/"no" placeholders).
-                final subs = tracks.subtitle
-                    .where((t) => t.id != 'auto' && t.id != 'no')
-                    .toList();
-                // A "sub" quality already bakes subtitles into the stream, so
-                // hide the subtitle group when one is selected.
-                final subQualitySelected = quality.any(
-                  (q) => q.selected && q.label.toLowerCase().contains('sub'),
-                );
-
-                final groups = <List<Widget>>[];
-
-                // Quality group — the real dub/sub control.
-                if (quality.isNotEmpty) {
-                  groups.add([
-                    for (final q in quality)
-                      _TrackPill(
-                        accent: accent,
-                        icon: Symbols.hd_rounded,
-                        label: q.label,
-                        selected: q.selected,
-                        onTap: q.onSelect,
-                      ),
-                  ]);
-                }
-
-                // Subtitle group — real tracks only, toggleable (re-clicking the
-                // selected one turns subtitles off). No separate "off" pill, and
-                // hidden entirely for sub-quality streams.
-                if (!subQualitySelected && subs.isNotEmpty) {
-                  groups.add([
-                    for (final s in subs)
-                      _TrackPill(
-                        accent: accent,
-                        icon: Symbols.closed_caption_rounded,
-                        label: _trackLabel(s.title, s.language, s.id),
-                        selected: s.id == current.subtitle.id,
-                        onTap: () => player.setSubtitleTrack(
-                          s.id == current.subtitle.id ? SubtitleTrack.no() : s,
-                        ),
-                      ),
-                  ]);
-                }
-
-                // Join groups with a "|" divider.
-                final children = <Widget>[];
-                for (var i = 0; i < groups.length; i++) {
-                  if (i > 0) children.add(const _PillDivider());
-                  children.addAll(groups[i]);
-                }
-                // Speed group, then the gear, both sized to match the track
-                // pills.
-                if (children.isNotEmpty) children.add(const _PillDivider());
-                children.add(
-                  _SpeedPill(
-                    accent: accent,
-                    speedListenable: speedListenable,
-                    onSetSpeed: onSetSpeed,
-                  ),
-                );
-                children.add(const _PillDivider());
-                children.add(
-                  _TrackPill(
-                    accent: accent,
-                    icon: Symbols.tune_rounded,
-                    label: context.l10n.settings,
-                    selected: false,
-                    onTap: onSettings,
-                  ),
-                );
-                return Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: children,
-                );
-              },
-            );
-          },
-        );
-      },
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (key, label, icon) in [
+          ('quality', context.l10n.video_quality, Symbols.hd_rounded),
+          (
+            'subtitles',
+            context.l10n.video_subtitle,
+            Symbols.closed_caption_rounded,
+          ),
+          ('audio', context.l10n.video_audio, Symbols.audiotrack_rounded),
+        ]) ...[
+          _TrackPill(
+            accent: accent,
+            icon: icon,
+            label: label,
+            selected: false,
+            onTap: () => onSettings(key),
+          ),
+          const _PillDivider(),
+        ],
+        _SpeedPill(
+          accent: accent,
+          speedListenable: speedListenable,
+          onSetSpeed: onSetSpeed,
+        ),
+        const _PillDivider(),
+        _TrackPill(
+          accent: accent,
+          icon: Symbols.tune_rounded,
+          label: context.l10n.settings,
+          selected: false,
+          onTap: onSettings,
+        ),
+      ],
     );
   }
 }
@@ -465,14 +386,6 @@ class AutoplaySwitch extends StatelessWidget {
       ),
     );
   }
-}
-
-String _trackLabel(String? title, String? language, String id) {
-  final t = (title ?? '').trim();
-  if (t.isNotEmpty) return t;
-  final l = (language ?? '').trim();
-  if (l.isNotEmpty) return l;
-  return id;
 }
 
 /// A small focusable track pill: accent when focused, faded accent when it's the

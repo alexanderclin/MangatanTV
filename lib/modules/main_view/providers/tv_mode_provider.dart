@@ -27,7 +27,7 @@ class AnimeOnlyTvMode extends Notifier<bool> {
 }
 
 /// Which controls to use for the anime player on TV: `true` = the dedicated TV
-/// player (default), `false` = the original desktop player. Only consulted when
+/// player (default), `false` = the shared mobile controls. Only consulted when
 /// [isTv]; phones/desktops are unaffected.
 final tvPlayerStyleProvider = NotifierProvider<TvPlayerStyle, bool>(
   TvPlayerStyle.new,

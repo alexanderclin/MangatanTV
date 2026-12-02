@@ -20,6 +20,8 @@ class TvPlayerSettingsPanel extends ConsumerStatefulWidget {
   const TvPlayerSettingsPanel({
     super.key,
     required this.player,
+    this.initialCategory,
+    required this.qualityListenable,
     required this.speedListenable,
     required this.onSetSpeed,
     required this.selectedShaderListenable,
@@ -32,6 +34,8 @@ class TvPlayerSettingsPanel extends ConsumerStatefulWidget {
   });
 
   final Player player;
+  final String? initialCategory;
+  final Listenable qualityListenable;
   final ValueListenable<double> speedListenable;
   final ValueChanged<double> onSetSpeed;
   final ValueListenable<String> selectedShaderListenable;
@@ -87,7 +91,7 @@ class _TvPlayerSettingsPanelState extends ConsumerState<TvPlayerSettingsPanel> {
   ];
 
   // null = the category list; otherwise the open category's key.
-  String? _open;
+  late String? _open = widget.initialCategory;
 
   NativePlayer get _native => widget.player.platform as NativePlayer;
 
@@ -96,6 +100,7 @@ class _TvPlayerSettingsPanelState extends ConsumerState<TvPlayerSettingsPanel> {
   bool _handleBack() {
     if (_open != null) {
       setState(() => _open = null);
+      widget.headerFocusNode.requestFocus();
       return true;
     }
     widget.onClose();
@@ -118,6 +123,10 @@ class _TvPlayerSettingsPanelState extends ConsumerState<TvPlayerSettingsPanel> {
         canRequestFocus: false,
         skipTraversal: true,
         onKeyEvent: (node, event) {
+          if (event.logicalKey == LogicalKeyboardKey.escape) {
+            if (event is KeyDownEvent) _handleBack();
+            return KeyEventResult.handled;
+          }
           if ((event is KeyDownEvent || event is KeyRepeatEvent) &&
               event.logicalKey == LogicalKeyboardKey.arrowLeft) {
             widget.onExitLeft();
@@ -158,6 +167,7 @@ class _TvPlayerSettingsPanelState extends ConsumerState<TvPlayerSettingsPanel> {
           IconButton(
             tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
             focusNode: widget.headerFocusNode,
+            autofocus: widget.initialCategory == null,
             onPressed: _handleBack,
             icon: Icon(
               fill: 1,
@@ -308,29 +318,37 @@ class _TvPlayerSettingsPanelState extends ConsumerState<TvPlayerSettingsPanel> {
     return StreamBuilder<Track>(
       stream: widget.player.stream.track,
       builder: (context, _) {
-        final options = optionsBuilder();
-        if (options.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                empty,
-                style: TextStyle(color: context.shiori.color.fgMuted),
-              ),
-            ),
-          );
-        }
-        return ListView(
-          children: [
-            for (final (i, o) in options.indexed)
-              _OptionRow(
-                accent: accent,
-                autofocus: i == 0,
-                label: o.label,
-                selected: o.selected,
-                onTap: o.onTap,
-              ),
-          ],
+        return StreamBuilder<Tracks>(
+          stream: widget.player.stream.tracks,
+          builder: (context, _) => ListenableBuilder(
+            listenable: widget.qualityListenable,
+            builder: (context, _) {
+              final options = optionsBuilder();
+              if (options.isEmpty) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      empty,
+                      style: TextStyle(color: context.shiori.color.fgMuted),
+                    ),
+                  ),
+                );
+              }
+              return ListView(
+                children: [
+                  for (final (i, o) in options.indexed)
+                    _OptionRow(
+                      accent: accent,
+                      autofocus: i == 0,
+                      label: o.label,
+                      selected: o.selected,
+                      onTap: o.onTap,
+                    ),
+                ],
+              );
+            },
+          ),
         );
       },
     );
