@@ -115,14 +115,14 @@ void main() {
   });
 
   test(
-    'UI and app diagnostic use the shared desktop availability boundary',
+    'Android connections and desktop diagnostics have separate platform gates',
     () {
       final main = source('lib/main.dart');
       final syncScreen = source('lib/modules/more/settings/sync/sync.dart');
 
       expect(
         main,
-        contains('supportsGoogleDriveChimahonSyncOnCurrentPlatform'),
+        contains('supportsDesktopChimahonSync(defaultTargetPlatform)'),
       );
       expect(main, contains('Platform.isWindows || Platform.isLinux'));
       expect(main, contains('registerPersistentProtocolHandler("mangayomi")'));
@@ -131,7 +131,11 @@ void main() {
         syncScreen,
         contains('supportsGoogleDriveChimahonSyncOnCurrentPlatform'),
       );
-      expect(syncScreen, contains('Available on macOS, Windows, and Linux.'));
+      expect(syncScreen, contains('_GoogleDriveDeviceSignInDialog'));
+      expect(
+        syncScreen,
+        contains('supportsWebDavChimahonSyncOnCurrentPlatform'),
+      );
     },
   );
 }
