@@ -1986,32 +1986,39 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                     _ankiAudioPreferences.copyWith(enabled: value),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: DropdownButtonFormField<AnkiSentenceAudioFormat>(
-                    initialValue: _ankiProfile.sentenceAudioFormat,
-                    decoration: const InputDecoration(
-                      labelText: 'Sentence audio format',
-                      prefixIcon: Icon(Icons.record_voice_over_outlined),
+                if (defaultTargetPlatform == TargetPlatform.android)
+                  const ListTile(
+                    leading: Icon(Icons.record_voice_over_outlined),
+                    title: Text('Sentence audio format'),
+                    subtitle: Text('M4A for supported AAC tracks'),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: DropdownButtonFormField<AnkiSentenceAudioFormat>(
+                      initialValue: _ankiProfile.sentenceAudioFormat,
+                      decoration: const InputDecoration(
+                        labelText: 'Sentence audio format',
+                        prefixIcon: Icon(Icons.record_voice_over_outlined),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: AnkiSentenceAudioFormat.mp3,
+                          child: Text('MP3'),
+                        ),
+                        DropdownMenuItem(
+                          value: AnkiSentenceAudioFormat.opus,
+                          child: Text('Opus'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        _saveAnki(
+                          _ankiProfile.copyWith(sentenceAudioFormat: value),
+                        );
+                      },
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: AnkiSentenceAudioFormat.mp3,
-                        child: Text('MP3'),
-                      ),
-                      DropdownMenuItem(
-                        value: AnkiSentenceAudioFormat.opus,
-                        child: Text('Opus'),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      _saveAnki(
-                        _ankiProfile.copyWith(sentenceAudioFormat: value),
-                      );
-                    },
                   ),
-                ),
                 for (final indexed
                     in _ankiAudioPreferences.effectiveSources.indexed)
                   ListTile(
@@ -2130,29 +2137,47 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                     title: const Text('AnkiConnect address'),
                     subtitle: Text(_ankiEndpoint.toString()),
                     trailing: const Icon(Icons.edit_outlined),
-                    onTap: () async {
-                      final value = await _editText(
-                        title: 'AnkiConnect address',
-                        value: _ankiEndpoint.toString(),
-                        hint: 'http://127.0.0.1:8765',
-                      );
-                      final endpoint = value == null
-                          ? null
-                          : Uri.tryParse(value.trim());
-                      if (endpoint == null ||
-                          !const {'http', 'https'}.contains(endpoint.scheme) ||
-                          endpoint.host.isEmpty) {
-                        botToast(
-                          'Enter a complete http:// or https:// AnkiConnect address',
-                          second: 4,
-                        );
-                        return;
-                      }
-                      if (!mounted) return;
-                      setState(() => _ankiEndpoint = endpoint);
-                      await MiningPreferences.setAnkiEndpoint(endpoint);
-                      await _refreshAnki();
-                    },
+                    onTap: _ankiRefreshing
+                        ? null
+                        : () async {
+                            final value = await _editText(
+                              title: 'AnkiConnect address',
+                              value: _ankiEndpoint.toString(),
+                              hint: isTv
+                                  ? 'http://192.168.1.20:8765'
+                                  : 'http://127.0.0.1:8765',
+                            );
+                            final endpoint = value == null
+                                ? null
+                                : Uri.tryParse(value.trim());
+                            if (value == null) return;
+                            if (endpoint == null ||
+                                !const {
+                                  'http',
+                                  'https',
+                                }.contains(endpoint.scheme) ||
+                                endpoint.host.isEmpty ||
+                                endpoint.userInfo.isNotEmpty) {
+                              botToast(
+                                'Enter a complete http:// or https:// AnkiConnect address',
+                                second: 4,
+                              );
+                              return;
+                            }
+                            if (!mounted) return;
+                            setState(() => _ankiEndpoint = endpoint);
+                            await MiningPreferences.setAnkiEndpoint(endpoint);
+                            await _refreshAnki();
+                          },
+                  ),
+                if (isTv)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Text(
+                      'Enter the LAN address of a computer running desktop '
+                      'Anki with AnkiConnect. Enable LAN access in AnkiConnect '
+                      'and keep Anki open while mining.',
+                    ),
                   ),
                 ListTile(
                   leading: Icon(

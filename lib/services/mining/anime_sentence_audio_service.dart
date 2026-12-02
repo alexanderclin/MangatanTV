@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
+
 import 'package:media_kit/media_kit.dart';
 import 'package:mangayomi/services/mining/desktop_ffmpeg.dart';
 import 'package:mangayomi/services/mining/mining_models.dart';
@@ -32,6 +34,10 @@ class AnimeSentenceAudioSnapshot {
 
 class AnimeSentenceAudioService {
   const AnimeSentenceAudioService();
+
+  static const _androidCapture = MethodChannel(
+    'com.kodjodevf.mangayomi.sentence_audio',
+  );
 
   static Future<AnimeSentenceAudioSnapshot> snapshot({
     required Player player,
@@ -82,8 +88,29 @@ class AnimeSentenceAudioService {
     Map<String, String>? headers,
     int? audioStreamIndex,
   }) async {
+    final identifier = DateTime.now().microsecondsSinceEpoch.toString();
+    if (Platform.isAndroid) {
+      final bytes = await _androidCapture
+          .invokeMethod<Uint8List>('capture', {
+            'source': source,
+            'headers': headers,
+            'startUs': timing.start.inMicroseconds,
+            'endUs': timing.end.inMicroseconds,
+            'track': audioStreamIndex,
+          })
+          .timeout(const Duration(seconds: 25));
+      if (bytes == null || bytes.isEmpty) {
+        throw StateError('Sentence audio capture produced an empty file.');
+      }
+      return AnkiMediaFile(
+        filename: _filename(sourceTitle, chapterTitle, identifier, 'm4a'),
+        bytes: bytes,
+      );
+    }
     if (!isDesktopPlatform) {
-      throw StateError('Sentence audio export is available on desktop only.');
+      throw StateError(
+        'Sentence audio capture is available on desktop and Android.',
+      );
     }
     final tools = await DesktopFfmpegTools.discover();
     if (tools == null) {
@@ -92,7 +119,6 @@ class AnimeSentenceAudioService {
       );
     }
 
-    final identifier = DateTime.now().microsecondsSinceEpoch.toString();
     final temporaryDirectory = await getTemporaryDirectory();
     final output = File(
       path.join(
@@ -123,7 +149,7 @@ class AnimeSentenceAudioService {
         throw StateError('Sentence audio capture produced an empty file.');
       }
       return AnkiMediaFile(
-        filename: _filename(sourceTitle, chapterTitle, identifier, format),
+        filename: _filename(sourceTitle, chapterTitle, identifier, format.name),
         bytes: bytes,
       );
     } finally {
@@ -288,7 +314,7 @@ String _filename(
   String sourceTitle,
   String chapterTitle,
   String identifier,
-  AnkiSentenceAudioFormat format,
+  String extension,
 ) {
   final title = [sourceTitle, chapterTitle]
       .where((value) => value.trim().isNotEmpty)
@@ -296,5 +322,5 @@ String _filename(
       .replaceAll(RegExp(r'[^\p{L}\p{N}._ -]', unicode: true), '')
       .trim()
       .replaceAll(RegExp(r'\s+'), ' ');
-  return '${title.isEmpty ? 'sentence' : title}-$identifier.${format.name}';
+  return '${title.isEmpty ? 'sentence' : title}-$identifier.$extension';
 }
