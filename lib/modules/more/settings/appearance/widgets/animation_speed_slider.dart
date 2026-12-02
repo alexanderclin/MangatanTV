@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/modules/more/settings/appearance/providers/animation_duration_scale_provider.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
+import 'package:mangayomi/modules/widgets/tv_escapable_slider.dart';
+import 'package:mangayomi/utils/platform_utils.dart';
 
 class AnimationSpeedSlider extends ConsumerWidget {
   const AnimationSpeedSlider({super.key});
@@ -31,18 +33,47 @@ class AnimationSpeedSlider extends ConsumerWidget {
             ],
           ),
         ),
-        Slider(
-          min: minimumAnimationDurationScale,
-          max: maximumAnimationDurationScale,
-          divisions: 11,
-          value: durationScale,
-          label: valueLabel,
-          semanticFormatterCallback: (_) => valueLabel,
-          onChanged: (value) =>
-              ref.read(animationDurationScaleProvider.notifier).set(value),
-          onChangeEnd: (value) => ref
+        TvEscapableSlider(
+          enabled: isTv,
+          onDecrease: () => ref
               .read(animationDurationScaleProvider.notifier)
-              .set(value, persist: true),
+              .set(
+                (durationScale -
+                        (maximumAnimationDurationScale -
+                                minimumAnimationDurationScale) /
+                            11)
+                    .clamp(
+                      minimumAnimationDurationScale,
+                      maximumAnimationDurationScale,
+                    ),
+                persist: true,
+              ),
+          onIncrease: () => ref
+              .read(animationDurationScaleProvider.notifier)
+              .set(
+                (durationScale +
+                        (maximumAnimationDurationScale -
+                                minimumAnimationDurationScale) /
+                            11)
+                    .clamp(
+                      minimumAnimationDurationScale,
+                      maximumAnimationDurationScale,
+                    ),
+                persist: true,
+              ),
+          child: Slider(
+            min: minimumAnimationDurationScale,
+            max: maximumAnimationDurationScale,
+            divisions: 11,
+            value: durationScale,
+            label: valueLabel,
+            semanticFormatterCallback: (_) => valueLabel,
+            onChanged: (value) =>
+                ref.read(animationDurationScaleProvider.notifier).set(value),
+            onChangeEnd: (value) => ref
+                .read(animationDurationScaleProvider.notifier)
+                .set(value, persist: true),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),

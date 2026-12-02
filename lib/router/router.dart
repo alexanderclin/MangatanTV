@@ -69,6 +69,7 @@ import 'package:mangayomi/modules/more/settings/general/general_screen.dart';
 import 'package:mangayomi/modules/more/settings/reader/novel_reader_screen.dart';
 import 'package:mangayomi/modules/more/settings/reader/reader_screen.dart';
 import 'package:mangayomi/modules/more/settings/settings_screen.dart';
+import 'package:mangayomi/modules/onboarding/setup_guide_screen.dart';
 import 'package:mangayomi/modules/more/settings/security/security_screen.dart';
 import 'package:mangayomi/core/navigation/app_navigator.dart';
 import 'package:mangayomi/router/missing_extra_page.dart';
@@ -344,6 +345,7 @@ class RouterNotifier extends ChangeNotifier {
       ),
     ),
     _genericRoute(name: "general", child: const GeneralScreen()),
+    _genericRoute(name: "setupGuide", child: const SetupGuideScreen()),
     _genericRoute(name: "readerMode", child: const ReaderScreen()),
     _genericRoute(name: "dictionary", child: const DictionaryScreen()),
     _genericRoute(name: "ocrSettings", child: const OcrSettingsScreen()),

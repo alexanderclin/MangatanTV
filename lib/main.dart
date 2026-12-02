@@ -40,6 +40,8 @@ import 'package:mangayomi/modules/widgets/desktop_back_navigation_handler.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:mangayomi/modules/onboarding/onboarding_screen.dart';
 import 'package:mangayomi/modules/onboarding/providers/onboarding_state_provider.dart';
+import 'package:mangayomi/modules/browse/browse_screen.dart';
+import 'package:mangayomi/modules/browse/providers/browse_initial_tab_provider.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/router/router.dart';
 import 'package:mangayomi/modules/more/settings/appearance/providers/animation_duration_scale_provider.dart';
@@ -965,7 +967,19 @@ class _MyAppState extends ConsumerState<MyApp>
                       addRepos(ItemType.anime, animeRepoUrls),
                       addRepos(ItemType.novel, novelRepoUrls),
                     ]);
-                    botToast(l10n.repo_added);
+                    final type = mangaRepoUrls?.isNotEmpty == true
+                        ? ItemType.manga
+                        : animeRepoUrls?.isNotEmpty == true
+                        ? ItemType.anime
+                        : ItemType.novel;
+                    ref
+                        .read(browseInitialTabProvider.notifier)
+                        .request(BrowseTab(type, BrowseTabKind.extensions));
+                    ref.read(routerProvider).go('/browse');
+                    botToast(
+                      '${l10n.repo_added} ${l10n.show_extensions}',
+                      second: 5,
+                    );
                   },
                 ),
               ],

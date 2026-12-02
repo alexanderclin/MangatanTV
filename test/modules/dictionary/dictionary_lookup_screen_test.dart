@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/modules/dictionary/dictionary_lookup_screen.dart';
 import 'package:mangayomi/services/mining/anki_markers.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
+import 'package:mangayomi/utils/platform_utils.dart';
 
 const _emptyDictionaryData = DictionaryLookupData(
   dictionaries: [],
@@ -25,6 +27,30 @@ const _emptyDictionaryData = DictionaryLookupData(
 );
 
 void main() {
+  tearDown(() => debugIsTvOverride = null);
+
+  testWidgets('TV Down moves from search to dictionary setup', (tester) async {
+    debugIsTvOverride = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DictionaryLookupScreen(
+          dataLoader: () async => _emptyDictionaryData,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.focusNode?.hasPrimaryFocus, isTrue);
+
+    tester.testTextInput.hide();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(field.focusNode?.hasPrimaryFocus, isFalse);
+    expect(FocusManager.instance.primaryFocus, isNotNull);
+  });
+
   test('uses the Flutter renderer on Linux', () {
     expect(dictionaryLookupUsesNativeRenderer(TargetPlatform.linux), isTrue);
     expect(dictionaryLookupUsesNativeRenderer(TargetPlatform.macOS), isFalse);

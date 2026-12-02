@@ -59,6 +59,42 @@ class _TabletLayoutState extends State<MainTabletLayout> {
   int? _lastNavTapIndex;
   DateTime? _lastNavTapTime;
 
+  void _focusRailDestination(int index) {
+    // NavigationRail owns its destination FocusNodes. Requesting focus on the
+    // scope itself leaves no tab highlighted after a route change, so choose
+    // the focusable destination at the selected index.
+    final destinations = _railScope.traversalDescendants
+        .where((node) => node.canRequestFocus && !node.skipTraversal)
+        .toList();
+    if (index >= 0 && index < destinations.length) {
+      destinations[index].requestFocus();
+    } else {
+      _railScope.requestFocus();
+    }
+  }
+
+  void _focusContent() {
+    FocusNode? previous = _contentScope.focusedChild;
+    while (previous is FocusScopeNode) {
+      previous = previous.focusedChild;
+    }
+    if (previous != null && previous.canRequestFocus) {
+      previous.requestFocus();
+      return;
+    }
+    final destinations = _contentScope.traversalDescendants.where(
+      (node) =>
+          node is! FocusScopeNode &&
+          node.canRequestFocus &&
+          !node.skipTraversal,
+    );
+    if (destinations.isNotEmpty) {
+      destinations.first.requestFocus();
+    } else {
+      _contentScope.requestFocus();
+    }
+  }
+
   void _onDestinationTapped(BuildContext context, int newIndex) {
     final now = DateTime.now();
     final isDoubleTap = isNavDoubleTap(
@@ -81,6 +117,20 @@ class _TabletLayoutState extends State<MainTabletLayout> {
       widget.dest[newIndex],
       isDoubleTap: isDoubleTap,
     );
+    if (isTv && !isDoubleTap) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusRailDestination(newIndex);
+      });
+      // The routed page can rebuild the shell after that first frame and
+      // dispose NavigationRail's newly focused node. Some destinations also
+      // autofocus a field or button. Restore the selected tab once both have
+      // settled, so pressing Right is the explicit way into page content.
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted && widget.currentIndex == newIndex) {
+          _focusRailDestination(newIndex);
+        }
+      });
+    }
   }
 
   @override
@@ -104,7 +154,7 @@ class _TabletLayoutState extends State<MainTabletLayout> {
       if (_railScope.hasFocus) return KeyEventResult.ignored;
       final current = FocusManager.instance.primaryFocus;
       final moved = current?.focusInDirection(TraversalDirection.left) ?? false;
-      if (!moved) _railScope.requestFocus();
+      if (!moved) _focusRailDestination(widget.currentIndex);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight && _railScope.hasFocus) {
@@ -112,7 +162,7 @@ class _TabletLayoutState extends State<MainTabletLayout> {
       // library grid is the first cover (autofocused on TV). That fixes both
       // "focus never lands on the grid" and the anime-tab "hold Left to reach
       // the rail" (Left from a cover reaches the rail in one press).
-      _contentScope.requestFocus();
+      _focusContent();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -136,7 +186,7 @@ class _TabletLayoutState extends State<MainTabletLayout> {
     if (isTv && railVisible && !_didAutofocusRail) {
       _didAutofocusRail = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _railScope.requestFocus();
+        if (mounted) _focusRailDestination(widget.currentIndex);
       });
     }
 

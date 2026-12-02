@@ -9,6 +9,8 @@ import 'package:mangayomi/services/mining/mining_preferences.dart';
 import 'package:mangayomi/services/mining/ocr_processing_queue.dart';
 import 'package:mangayomi/services/mining/anime_text_detection_service.dart';
 import 'package:mangayomi/services/reader/panel_detection_service.dart';
+import 'package:mangayomi/modules/widgets/tv_escapable_slider.dart';
+import 'package:mangayomi/utils/platform_utils.dart';
 
 class OcrSettingsScreen extends StatefulWidget {
   const OcrSettingsScreen({super.key});
@@ -513,13 +515,20 @@ class _OcrSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     title: Text(title),
-    subtitle: Slider(
-      value: value.clamp(min, max),
-      min: min,
-      max: max,
-      divisions: divisions,
-      label: '${(value * 100).round()}%',
-      onChanged: onChanged,
+    subtitle: TvEscapableSlider(
+      enabled: isTv,
+      onDecrease: () =>
+          onChanged((value - (max - min) / divisions).clamp(min, max)),
+      onIncrease: () =>
+          onChanged((value + (max - min) / divisions).clamp(min, max)),
+      child: Slider(
+        value: value.clamp(min, max),
+        min: min,
+        max: max,
+        divisions: divisions,
+        label: '${(value * 100).round()}%',
+        onChanged: onChanged,
+      ),
     ),
     trailing: SizedBox(
       width: 48,

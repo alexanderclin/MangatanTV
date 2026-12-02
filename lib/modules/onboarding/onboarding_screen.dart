@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/repositories/manga_repository.dart';
+import 'package:mangayomi/repositories/settings_repository.dart';
 import 'package:mangayomi/modules/browse/browse_screen.dart';
 import 'package:mangayomi/modules/browse/providers/browse_initial_tab_provider.dart';
 import 'package:mangayomi/models/settings.dart';
@@ -140,6 +141,7 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
       ? {ItemType.anime}
       : {...ItemType.values};
   bool _mergeLibraries = false;
+  bool _replaying = false;
   late ItemType _repoType = _chosen.first;
 
   bool _adding = false;
@@ -194,6 +196,28 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
   @override
   void initState() {
     super.initState();
+    try {
+      _replaying =
+          settingsRepository.field((s) => s.onboardingCompletedProperty()) !=
+          null;
+    } catch (_) {
+      // Widget tests without a settings database use first-run defaults.
+    }
+    // Replaying setup must start from the saved choices. Merely opening the
+    // guide must not reset the TV rail or mobile navigation arrangement.
+    if (_replaying) {
+      final hidden = ref.read(hideItemsStateProvider);
+      _libraries
+        ..clear()
+        ..addAll(
+          _libraryRoutes.entries
+              .where((entry) => !hidden.contains(entry.value))
+              .map((entry) => entry.key),
+        );
+      if (_libraries.isEmpty) _libraries.add(ItemType.anime);
+      _mergeLibraries = ref.read(mergeLibraryNavMobileStateProvider);
+      _repoType = _chosen.first;
+    }
     // Back has to be claimed from the binding, not from a route or a Router.
     // This screen replaces MaterialApp.builder's child, which puts it above
     // both the router and its Navigator, so a PopScope never sees the press
@@ -206,7 +230,7 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
     // written the choice never runs. Write it here instead, or the answer the
     // flow made on the reader's behalf would be silently dropped and manga and
     // novel would stay in the rail.
-    if (isTv) {
+    if (isTv && !_replaying) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _applyLibraries();
       });
@@ -311,7 +335,7 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
     // screen has been answered already; none means the one question still
     // worth asking is where sources come from.
     if (_hasAnyRepo) {
-      ref.read(onboardingCompletedStateProvider.notifier).complete();
+      _finish();
     } else {
       setState(() {
         _forward = true;
@@ -491,31 +515,21 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
     }
   }
 
-  /// Leaves on the extensions list for the library the repository stocks,
-  /// which is where the extensions it provides are waiting to be installed.
-  /// That is the next thing to do, so there is no reason to make the user go
-  /// and find it.
-  ///
-  /// Only when a repository was actually added. Somebody who skipped has
-  /// nothing to install and is better off in their library.
+  /// Opens the optional setup guide. A repository added here determines which
+  /// Extensions tab the guide opens when the user continues to Browse.
   void _finish() {
     // The library the repository was filed under, and only while the user
     // still reads it. Changing the picker afterwards, or going back and
     // dropping that library, would otherwise land them on an extensions list
     // with nothing in it.
     final landing = _addedFor;
-    if (landing == null || !_libraries.contains(landing)) {
-      ref.read(onboardingCompletedStateProvider.notifier).complete();
-      return;
+    if (landing != null && _libraries.contains(landing)) {
+      ref
+          .read(browseInitialTabProvider.notifier)
+          .request(BrowseTab(landing, BrowseTabKind.extensions));
     }
-    ref
-        .read(browseInitialTabProvider.notifier)
-        .request(BrowseTab(landing, BrowseTabKind.extensions));
-    ref.read(routerProvider).go('/browse');
-    // Let Browse build behind this screen before fading to it. Navigating and
-    // finishing in the same frame meant the fade ran over the frame the branch
-    // was still being created in, tab controllers, permission check and all,
-    // which is what made the end of the flow the roughest part of it.
+    ref.read(routerProvider).go('/setupGuide');
+    // Let the guide build behind this screen before fading to it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(onboardingCompletedStateProvider.notifier).complete();

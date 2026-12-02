@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_lookup_popup.dart';
@@ -10,6 +11,7 @@ import 'package:mangayomi/services/hoshidicts/dictionary_storage.dart';
 import 'package:mangayomi/services/mining/anki_markers.dart';
 import 'package:mangayomi/services/mining/mining_models.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
+import 'package:mangayomi/utils/platform_utils.dart';
 
 @visibleForTesting
 bool dictionaryLookupUsesNativeRenderer(TargetPlatform platform) =>
@@ -195,9 +197,9 @@ class _DictionaryLookupScreenState extends State<DictionaryLookupScreen> {
                                           l10n.dictionary_empty_description,
                                     )
                                   : Material(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.surface,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .surface,
                                       borderRadius: BorderRadius.circular(12),
                                       clipBehavior: Clip.antiAlias,
                                       child: _usesNativeRenderer
@@ -287,26 +289,44 @@ class _DictionarySearchField extends StatelessWidget {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
-        return TextField(
-          controller: controller,
-          focusNode: focusNode,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          onChanged: onChanged,
-          onSubmitted: onSubmitted,
-          decoration: InputDecoration(
-            labelText: l10n.dictionary_search_label,
-            hintText: l10n.dictionary_search_hint,
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: value.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: l10n.clear_search,
-                    onPressed: onClear,
-                    icon: const Icon(Icons.close),
-                  ),
-            filled: true,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        return Focus(
+          onKeyEvent: (node, event) {
+            if (!isTv || event is! KeyDownEvent && event is! KeyRepeatEvent) {
+              return KeyEventResult.ignored;
+            }
+            final direction = switch (event.logicalKey) {
+              LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+              LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+              _ => null,
+            };
+            if (direction == null) return KeyEventResult.ignored;
+            return focusNode.focusInDirection(direction)
+                ? KeyEventResult.handled
+                : KeyEventResult.ignored;
+          },
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: onChanged,
+            onSubmitted: onSubmitted,
+            decoration: InputDecoration(
+              labelText: l10n.dictionary_search_label,
+              hintText: l10n.dictionary_search_hint,
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: value.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: l10n.clear_search,
+                      onPressed: onClear,
+                      icon: const Icon(Icons.close),
+                    ),
+              filled: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
           ),
         );
       },
@@ -334,9 +354,8 @@ class _DictionaryContextBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final textStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
+    final textStyle = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return SizedBox(
       height: 48,
       child: Row(
@@ -416,9 +435,8 @@ class _DictionaryMessage extends StatelessWidget {
               Text(
                 description,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: colors.onSurfaceVariant),
               ),
               if (actionLabel != null && onAction != null) ...[
                 const SizedBox(height: 20),

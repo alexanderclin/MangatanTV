@@ -129,6 +129,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                       ShioriEmptyState(
                         icon: Symbols.extension_rounded,
                         title: context.l10n.no_sources_installed,
+                        message: 'Install an extension from the repository to add sources.',
                         compact: true,
                         actionLabel: context.l10n.show_extensions,
                         onAction: () {

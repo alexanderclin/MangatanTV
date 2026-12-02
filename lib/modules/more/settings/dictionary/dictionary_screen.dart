@@ -15,6 +15,7 @@ import 'package:mangayomi/services/hoshidicts/dictionary_languages.dart';
 import 'package:mangayomi/services/hoshidicts/dictionary_names.dart';
 import 'package:mangayomi/services/hoshidicts/dictionary_storage.dart';
 import 'package:mangayomi/services/hoshidicts/hoshidicts_backend.dart';
+import 'package:mangayomi/services/hoshidicts/recommended_dictionaries.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
 import 'package:mangayomi/modules/mining/widgets/reader_ocr_overlay.dart';
 import 'package:mangayomi/services/mining/anki_connect_service.dart';
@@ -27,6 +28,7 @@ import 'package:mangayomi/services/mining/ocr_processing_queue.dart';
 import 'package:mangayomi/services/mining/screen_ai_component_manager.dart';
 import 'package:mangayomi/services/mining/screen_ai_ocr.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
+import 'package:mangayomi/modules/widgets/tv_escapable_slider.dart';
 import 'package:path/path.dart' as p;
 
 class DictionaryScreen extends StatefulWidget {
@@ -132,6 +134,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   double? _screenAiProgress;
   bool _loading = true;
   bool _importing = false;
+  bool _downloadingRecommended = false;
   bool _checkingDictionaryUpdates = false;
   bool _dictionaryAutoUpdate = false;
   int _dictionaryAutoUpdateHours = 24;
@@ -373,6 +376,75 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
       botToast('Dictionary import failed: $error', second: 5);
     } finally {
       if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Future<void> _chooseRecommendedDictionary() async {
+    final language = _dictionaryLanguage.isEmpty ? 'ja' : _dictionaryLanguage;
+    final selected = await showDialog<RecommendedDictionary>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Recommended $language dictionaries'),
+        content: SizedBox(
+          width: 620,
+          height: 500,
+          child: FutureBuilder<List<RecommendedDictionary>>(
+            future: loadRecommendedDictionaries(language),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData && !snapshot.hasError) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return Center(
+                  child: Text(
+                    'Could not load recommendations: ${snapshot.error}',
+                  ),
+                );
+              }
+              final items = snapshot.data!;
+              if (items.isEmpty) {
+                return const Center(
+                  child: Text('No recommendations for this language.'),
+                );
+              }
+              return ListView.builder(
+                itemCount: items.length,
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  return ListTile(
+                    autofocus: isTv && index == 0,
+                    title: Text(item.name),
+                    subtitle: Text('${item.category} · ${item.description}'),
+                    trailing: const Icon(Icons.download_outlined),
+                    onTap: () => Navigator.pop(dialogContext, item),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (selected == null || !mounted) return;
+    setState(() => _downloadingRecommended = true);
+    try {
+      botToast('Downloading ${selected.name}…');
+      final archive = await downloadRecommendedDictionary(selected);
+      try {
+        await _importDictionaryPaths([archive.path]);
+      } finally {
+        await archive.parent.delete(recursive: true);
+      }
+    } catch (error) {
+      if (mounted) botToast('Dictionary download failed: $error', second: 7);
+    } finally {
+      if (mounted) setState(() => _downloadingRecommended = false);
     }
   }
 
@@ -1350,6 +1422,22 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                         : const Icon(Icons.add),
                     onTap: _importing ? null : _importDictionary,
                   ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.library_books_outlined),
+                  title: const Text('Get recommended dictionaries'),
+                  subtitle: const Text(
+                    'Browse the Yomitan project catalog and install a dictionary',
+                  ),
+                  trailing: _downloadingRecommended
+                      ? const SizedBox.square(
+                          dimension: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right),
+                  onTap: _importing || _downloadingRecommended
+                      ? null
+                      : _chooseRecommendedDictionary,
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -2810,13 +2898,20 @@ class _SliderSetting extends StatelessWidget {
             const SizedBox(height: 4),
             Text(description!),
           ],
-          Slider(
-            value: value,
-            min: min,
-            max: max,
-            divisions: divisions,
-            label: label,
-            onChanged: onChanged,
+          TvEscapableSlider(
+            enabled: isTv,
+            onDecrease: () =>
+                onChanged((value - (max - min) / divisions).clamp(min, max)),
+            onIncrease: () =>
+                onChanged((value + (max - min) / divisions).clamp(min, max)),
+            child: Slider(
+              value: value,
+              min: min,
+              max: max,
+              divisions: divisions,
+              label: label,
+              onChanged: onChanged,
+            ),
           ),
         ],
       ),

@@ -40,6 +40,12 @@ class SettingsScreen extends StatelessWidget {
               title: l10n.group_app,
               children: [
                 ListTileWidget(
+                  title: 'Setup guide',
+                  subtitle: 'Sources, subtitles, dictionaries, tracking, sync, and export',
+                  icon: Icons.checklist_rounded,
+                  onTap: () => context.push('/setupGuide'),
+                ),
+                ListTileWidget(
                   autofocus: isTv,
                   title: l10n.general,
                   subtitle: l10n.settings_general_summary,

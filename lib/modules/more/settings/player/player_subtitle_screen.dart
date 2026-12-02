@@ -4,6 +4,8 @@ import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/anime/providers/state_provider.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_view.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
+import 'package:mangayomi/modules/widgets/tv_escapable_slider.dart';
+import 'package:mangayomi/utils/platform_utils.dart';
 
 class PlayerSubtitleScreen extends ConsumerStatefulWidget {
   const PlayerSubtitleScreen({super.key});
@@ -41,9 +43,8 @@ class _PlayerSubtitleScreenState extends ConsumerState<PlayerSubtitleScreen> {
   Future<void> _saveKey() async {
     await MiningPreferences.setJimakuApiKey(_apiKeyController.text);
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Jimaku API key saved')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Jimaku API key saved')));
   }
 
   void _updateAppearance(
@@ -75,9 +76,8 @@ class _PlayerSubtitleScreenState extends ConsumerState<PlayerSubtitleScreen> {
     final fontWeight =
         subtitleSettings.fontWeight ??
         ((subtitleSettings.useBold ?? true) ? 700 : 400);
-    final outlineThickness = effectiveSubtitleOutlineThickness(
-      subtitleSettings,
-    ).clamp(0, 8);
+    final outlineThickness = effectiveSubtitleOutlineThickness(subtitleSettings)
+        .clamp(0, 8);
     final shadowThickness = (subtitleSettings.shadowThickness ?? 0).clamp(
       0,
       12,
@@ -299,13 +299,20 @@ class _AppearanceSlider extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (subtitle != null) Text(subtitle!),
-        Slider(
-          value: value,
-          min: min,
-          max: max,
-          divisions: divisions,
-          label: valueLabel,
-          onChanged: onChanged,
+        TvEscapableSlider(
+          enabled: isTv,
+          onDecrease: () =>
+              onChanged((value - (max - min) / divisions).clamp(min, max)),
+          onIncrease: () =>
+              onChanged((value + (max - min) / divisions).clamp(min, max)),
+          child: Slider(
+            value: value,
+            min: min,
+            max: max,
+            divisions: divisions,
+            label: valueLabel,
+            onChanged: onChanged,
+          ),
         ),
       ],
     ),

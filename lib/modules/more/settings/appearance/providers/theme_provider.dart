@@ -41,6 +41,9 @@ ThemeData _tvFocus(ThemeData theme) {
     filledButtonTheme: FilledButtonThemeData(
       style: withRing(theme.filledButtonTheme.style),
     ),
+    iconButtonTheme: IconButtonThemeData(
+      style: withRing(theme.iconButtonTheme.style),
+    ),
   );
 }
 
