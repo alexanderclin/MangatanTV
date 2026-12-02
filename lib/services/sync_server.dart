@@ -433,7 +433,7 @@ class SyncServer extends _$SyncServer {
         }
         final deviceId = await _currentSyncNotifier.ensureChimahonDeviceId();
         final oauth = GoogleDriveOAuthClient();
-        final googleOAuthClientId = oauth.config.clientId;
+        final googleOAuthClientId = oauth.clientId;
         late final GoogleDriveOAuthTokens tokens;
         try {
           tokens = await oauth.refresh(refreshToken);

@@ -1,18 +1,25 @@
 import 'package:flutter/foundation.dart';
+import 'package:mangayomi/services/sync/google_drive_oauth.dart';
 
-/// Platforms on which Mangatan exposes Chimahon-compatible Google Drive sync.
-///
-/// Keep the sync implementation shared. Platform-specific code is limited to
-/// OAuth callback delivery and native credential storage.
-bool supportsGoogleDriveChimahonSync(TargetPlatform platform) =>
-    switch (platform) {
-      TargetPlatform.macOS ||
-      TargetPlatform.windows ||
-      TargetPlatform.linux => true,
-      TargetPlatform.android ||
-      TargetPlatform.iOS ||
-      TargetPlatform.fuchsia => false,
-    };
+bool supportsDesktopChimahonSync(TargetPlatform platform) =>
+    platform == TargetPlatform.macOS ||
+    platform == TargetPlatform.windows ||
+    platform == TargetPlatform.linux;
+
+/// Android needs a limited-input client in the same OAuth project as Chimahon.
+bool supportsGoogleDriveChimahonSync(
+  TargetPlatform platform, {
+  bool? androidDeviceClientConfigured,
+}) =>
+    supportsDesktopChimahonSync(platform) ||
+    (platform == TargetPlatform.android &&
+        (androidDeviceClientConfigured ??
+            ChimahonGoogleDeviceOAuthConfig.current.configured));
 
 bool get supportsGoogleDriveChimahonSyncOnCurrentPlatform =>
     !kIsWeb && supportsGoogleDriveChimahonSync(defaultTargetPlatform);
+
+bool get supportsWebDavChimahonSyncOnCurrentPlatform =>
+    !kIsWeb &&
+    (supportsDesktopChimahonSync(defaultTargetPlatform) ||
+        defaultTargetPlatform == TargetPlatform.android);

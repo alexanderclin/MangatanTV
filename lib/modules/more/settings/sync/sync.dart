@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/services/external_browser.dart';
@@ -72,6 +74,10 @@ class SyncScreen extends ConsumerWidget {
     };
     final googleDriveSupported =
         supportsGoogleDriveChimahonSyncOnCurrentPlatform;
+    final webDavSupported = supportsWebDavChimahonSyncOnCurrentPlatform;
+    final driveUnavailable = defaultTargetPlatform == TargetPlatform.android
+        ? 'This build needs a Chimahon Google device sign-in client.'
+        : 'Available on macOS, Windows, Linux, and configured Android builds.';
     return Scaffold(
       appBar: AppBar(title: Text(l10nLocalizations(context)!.syncing)),
       body: SingleChildScrollView(
@@ -216,7 +222,7 @@ class SyncScreen extends ConsumerWidget {
                                   subtitle: Text(
                                     googleDriveSupported
                                         ? 'Uses Chimahon’s hidden Drive app-data file.'
-                                        : 'Available on macOS, Windows, and Linux.',
+                                        : driveUnavailable,
                                   ),
                                 ),
                                 const RadioListTile(
@@ -228,12 +234,12 @@ class SyncScreen extends ConsumerWidget {
                                 ),
                                 RadioListTile(
                                   value: ChimahonSyncProvider.webDav,
-                                  enabled: googleDriveSupported,
+                                  enabled: webDavSupported,
                                   title: const Text('WebDAV'),
                                   subtitle: Text(
-                                    googleDriveSupported
-                                        ? 'Uses a desktop WebDAV folder with strong ETags.'
-                                        : 'Available on macOS, Windows, and Linux.',
+                                    webDavSupported
+                                        ? 'Uses a WebDAV folder that supports strong ETags.'
+                                        : 'Available on macOS, Windows, Linux, and Android.',
                                   ),
                                 ),
                               ],
@@ -439,7 +445,8 @@ class SyncScreen extends ConsumerWidget {
                 SyncListile(
                   enabled:
                       syncPreference.syncOn &&
-                      ((!isGoogleDrive && !isWebDav) || googleDriveSupported),
+                      (!isGoogleDrive || googleDriveSupported) &&
+                      (!isWebDav || webDavSupported),
                   onTap: () async {
                     if (isGoogleDrive) {
                       await _connectGoogleDrive(context);
@@ -1104,7 +1111,7 @@ class SyncScreen extends ConsumerWidget {
 
   Future<void> _connectGoogleDrive(BuildContext context) async {
     if (!supportsGoogleDriveChimahonSyncOnCurrentPlatform) {
-      botToast('Google Drive sync is available on macOS, Windows, and Linux.');
+      botToast('Google Drive sync is unavailable in this build.');
       return;
     }
     final container = ProviderScope.containerOf(context, listen: false);
@@ -1123,10 +1130,21 @@ class SyncScreen extends ConsumerWidget {
       var connectionSaved = false;
       return ChimahonRestoreSyncCoordinator.shared
           .duringSync(() async {
-            botToast('Opening Google Drive sign-in…');
+            if (!context.mounted) return;
             final oauth = GoogleDriveOAuthClient();
             try {
-              final tokens = await oauth.signIn();
+              final GoogleDriveOAuthTokens? tokens;
+              if (defaultTargetPlatform == TargetPlatform.android) {
+                tokens = await showDialog<GoogleDriveOAuthTokens>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (_) => _GoogleDriveDeviceSignInDialog(oauth: oauth),
+                );
+              } else {
+                botToast('Opening Google Drive sign-in…');
+                tokens = await oauth.signIn();
+              }
+              if (tokens == null) return;
               final deviceId = await container
                   .read(synchingProvider(syncId: 1).notifier)
                   .ensureChimahonDeviceId();
@@ -1140,7 +1158,7 @@ class SyncScreen extends ConsumerWidget {
                 final permissionId = await storage.currentUserPermissionId();
                 final activeMediaSelectionScopeToken =
                     chimahonMediaSelectionScopeToken(
-                      'google-drive|${oauth.config.clientId}|$permissionId',
+                      'google-drive|${oauth.clientId}|$permissionId',
                     );
                 final remote = await storage.download();
                 final currentPreference = container.read(
@@ -1335,5 +1353,106 @@ Future<void> persistGoogleDriveConnectionWithTokenRollback({
       }
     }
     Error.throwWithStackTrace(error, stackTrace);
+  }
+}
+
+class _GoogleDriveDeviceSignInDialog extends StatefulWidget {
+  const _GoogleDriveDeviceSignInDialog({required this.oauth});
+
+  final GoogleDriveOAuthClient oauth;
+
+  @override
+  State<_GoogleDriveDeviceSignInDialog> createState() =>
+      _GoogleDriveDeviceSignInDialogState();
+}
+
+class _GoogleDriveDeviceSignInDialogState
+    extends State<_GoogleDriveDeviceSignInDialog> {
+  final _cancellation = Completer<void>();
+  GoogleDriveDeviceAuthorization? _authorization;
+  String? _error;
+  bool _finished = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_authorize());
+  }
+
+  Future<void> _authorize() async {
+    try {
+      final tokens = await widget.oauth.signIn(
+        onDeviceAuthorization: (authorization) {
+          if (mounted && !_finished) {
+            setState(() => _authorization = authorization);
+          }
+        },
+        cancellation: _cancellation.future,
+      );
+      if (!mounted || _finished) return;
+      _finished = true;
+      Navigator.of(context).pop(tokens);
+    } catch (error) {
+      if (!mounted || _finished) return;
+      setState(() {
+        _error = safeSyncUserMessage(
+          error,
+          context: SyncUserMessageContext.googleDriveConnection,
+        );
+      });
+    }
+  }
+
+  void _cancel() {
+    _finished = true;
+    if (!_cancellation.isCompleted) _cancellation.complete();
+  }
+
+  @override
+  void dispose() {
+    _cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authorization = _authorization;
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _cancel();
+      },
+      child: AlertDialog(
+        title: const Text('Connect Google Drive'),
+        content: _error != null
+            ? Text(_error!)
+            : authorization == null
+            ? const Text('Requesting a sign-in code…')
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Open this address on a phone or computer.'),
+                  SelectableText(authorization.verificationUri.toString()),
+                  const SizedBox(height: 12),
+                  const Text('Enter this code and approve access.'),
+                  Text(
+                    authorization.userCode,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Waiting for approval…'),
+                ],
+              ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () {
+              _cancel();
+              Navigator.of(context).pop();
+            },
+            child: Text(_error == null ? 'Cancel' : 'Close'),
+          ),
+        ],
+      ),
+    );
   }
 }

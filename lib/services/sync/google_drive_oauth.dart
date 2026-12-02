@@ -23,8 +23,7 @@ class ChimahonGoogleOAuthConfig {
   static const current = ChimahonGoogleOAuthConfig(
     clientId: String.fromEnvironment(
       'CHIMAHON_GOOGLE_CLIENT_ID',
-      defaultValue:
-          '207565405172-osbisi7elvjcg00ive35ml2q4cqandbb.apps.googleusercontent.com',
+      defaultValue: '207565405172-osbisi7elvjcg00ive35ml2q4cqandbb.apps.googleusercontent.com',
     ),
     redirectUri: String.fromEnvironment(
       'CHIMAHON_GOOGLE_REDIRECT_URI',
@@ -55,6 +54,40 @@ class ChimahonGoogleOAuthConfig {
   }
 }
 
+/// A limited-input OAuth client registered in Chimahon's Google Cloud project.
+class ChimahonGoogleDeviceOAuthConfig {
+  const ChimahonGoogleDeviceOAuthConfig({
+    required this.clientId,
+    required this.clientSecret,
+  });
+
+  static const current = ChimahonGoogleDeviceOAuthConfig(
+    clientId: String.fromEnvironment('CHIMAHON_GOOGLE_DEVICE_CLIENT_ID'),
+    clientSecret: String.fromEnvironment(
+      'CHIMAHON_GOOGLE_DEVICE_CLIENT_SECRET',
+    ),
+  );
+
+  final String clientId;
+  final String clientSecret;
+
+  bool get configured => clientId.isNotEmpty && clientSecret.isNotEmpty;
+}
+
+typedef ValueChangedGoogleDriveDeviceAuthorization = void Function(
+  GoogleDriveDeviceAuthorization authorization,
+);
+
+class GoogleDriveDeviceAuthorization {
+  const GoogleDriveDeviceAuthorization({
+    required this.verificationUri,
+    required this.userCode,
+  });
+
+  final Uri verificationUri;
+  final String userCode;
+}
+
 class GoogleDriveOAuthTokens {
   const GoogleDriveOAuthTokens({
     required this.accessToken,
@@ -81,8 +114,10 @@ class GoogleDriveOAuthException implements Exception {
   String toString() => message;
 }
 
-typedef GoogleOAuthBrowser =
-    Future<String> Function(Uri authorizationUri, String callbackUrlScheme);
+typedef GoogleOAuthBrowser = Future<String> Function(
+  Uri authorizationUri,
+  String callbackUrlScheme,
+);
 
 typedef GoogleOAuthProtocolRegistrar = void Function(String scheme);
 typedef GoogleOAuthProtocolUnregistrar = void Function(String scheme);
@@ -193,18 +228,42 @@ class GoogleDriveOAuthClient {
     http.Client? client,
     GoogleOAuthBrowser? browser,
     DateTime Function()? clock,
+    ChimahonGoogleDeviceOAuthConfig? deviceConfig,
+    Future<void> Function(Duration)? wait,
   }) : _client = client ?? IdleTimeoutClient(http.Client()),
        _ownsClient = client == null,
        _browser = browser ?? _defaultBrowser(config),
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _deviceConfig =
+           deviceConfig ??
+           (Platform.isAndroid
+               ? ChimahonGoogleDeviceOAuthConfig.current
+               : null),
+       _wait = wait ?? Future<void>.delayed;
 
   final ChimahonGoogleOAuthConfig config;
   final http.Client _client;
   final bool _ownsClient;
   final GoogleOAuthBrowser _browser;
   final DateTime Function() _clock;
+  final ChimahonGoogleDeviceOAuthConfig? _deviceConfig;
+  final Future<void> Function(Duration) _wait;
 
-  Future<GoogleDriveOAuthTokens> signIn() async {
+  String get clientId => _deviceConfig?.clientId ?? config.clientId;
+
+  Future<GoogleDriveOAuthTokens> signIn({
+    ValueChangedGoogleDriveDeviceAuthorization? onDeviceAuthorization,
+    Future<void>? cancellation,
+  }) async {
+    final device = _deviceConfig;
+    if (device != null) {
+      if (!device.configured || onDeviceAuthorization == null) {
+        throw const GoogleDriveOAuthException(
+          'This Android build needs Chimahon Google device sign-in credentials.',
+        );
+      }
+      return _signInWithDeviceCode(device, onDeviceAuthorization, cancellation);
+    }
     final state = _randomUrlSafeValue();
     final verifier = _randomUrlSafeValue(byteCount: 48);
     final challenge = base64Url
@@ -266,13 +325,119 @@ class GoogleDriveOAuthClient {
     }, requireAppDataScope: true);
   }
 
+  Future<GoogleDriveOAuthTokens> _signInWithDeviceCode(
+    ChimahonGoogleDeviceOAuthConfig device,
+    ValueChangedGoogleDriveDeviceAuthorization onAuthorization,
+    Future<void>? cancellation,
+  ) async {
+    var cancelled = false;
+    final stop = cancellation?.then((_) => cancelled = true);
+    void checkCancellation() {
+      if (cancelled) {
+        throw const GoogleDriveOAuthException(
+          'Google Drive sign-in was cancelled.',
+          code: 'cancelled',
+        );
+      }
+    }
+
+    final response = await _client.post(
+      Uri.https('oauth2.googleapis.com', '/device/code'),
+      headers: const {'Accept': 'application/json'},
+      body: {
+        'client_id': device.clientId,
+        'scope': [
+          ChimahonGoogleOAuthConfig.driveFileScope,
+          ChimahonGoogleOAuthConfig.driveAppDataScope,
+        ].join(' '),
+      },
+    );
+    checkCancellation();
+    final values = _responseValues(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw const GoogleDriveOAuthException(
+        'Google could not start device sign-in. Check the app’s OAuth client.',
+      );
+    }
+    final deviceCode = values['device_code'];
+    final userCode = values['user_code'];
+    final verificationUri = Uri.tryParse(
+      (values['verification_url'] ?? values['verification_uri'])?.toString() ??
+          '',
+    );
+    final expiresIn = int.tryParse('${values['expires_in']}') ?? 0;
+    if (deviceCode is! String ||
+        deviceCode.isEmpty ||
+        userCode is! String ||
+        userCode.isEmpty ||
+        verificationUri == null ||
+        verificationUri.scheme != 'https' ||
+        (verificationUri.host != 'google.com' &&
+            !verificationUri.host.endsWith('.google.com')) ||
+        expiresIn <= 0) {
+      throw const GoogleDriveOAuthException(
+        'Google returned an invalid device sign-in code.',
+      );
+    }
+    final expiration = _clock().add(Duration(seconds: expiresIn));
+    var interval = Duration(
+      seconds: max(1, int.tryParse('${values['interval']}') ?? 5),
+    );
+    onAuthorization(
+      GoogleDriveDeviceAuthorization(
+        verificationUri: verificationUri,
+        userCode: userCode,
+      ),
+    );
+    while (_clock().add(interval).isBefore(expiration)) {
+      final delay = _wait(interval);
+      if (stop == null) {
+        await delay;
+      } else {
+        await Future.any([delay, stop]);
+      }
+      checkCancellation();
+      if (!_clock().isBefore(expiration)) break;
+      try {
+        final tokens = await _requestTokens({
+          'client_id': device.clientId,
+          'client_secret': device.clientSecret,
+          'device_code': deviceCode,
+          'grant_type': 'urn:ietf:params:oauth:grant-type:device_code',
+        }, requireAppDataScope: true);
+        checkCancellation();
+        return tokens;
+      } on GoogleDriveOAuthException catch (error) {
+        checkCancellation();
+        switch (error.code) {
+          case 'authorization_pending':
+            continue;
+          case 'slow_down':
+            interval += const Duration(seconds: 5);
+            continue;
+          case 'expired_token':
+            break;
+          default:
+            rethrow;
+        }
+        break;
+      }
+    }
+    throw const GoogleDriveOAuthException(
+      'The code expired. Close this dialog and connect again for a new code.',
+      code: 'expired_token',
+    );
+  }
+
   Future<GoogleDriveOAuthTokens> refresh(String refreshToken) {
     if (refreshToken.trim().isEmpty) {
       throw const GoogleDriveOAuthException('Google Drive is not connected');
     }
     return _requestTokens(
       {
-        'client_id': config.clientId,
+        'client_id': clientId,
+        if (_deviceConfig case final device?)
+          'client_secret': device.clientSecret,
         'grant_type': 'refresh_token',
         'refresh_token': refreshToken,
       },
@@ -291,15 +456,7 @@ class GoogleDriveOAuthClient {
       headers: const {'Accept': 'application/json'},
       body: body,
     );
-    Object? decoded;
-    try {
-      decoded = jsonDecode(response.body);
-    } on FormatException {
-      // The status-specific error below is more useful than a JSON exception.
-    }
-    final values = decoded is Map<String, dynamic>
-        ? decoded
-        : const <String, dynamic>{};
+    final values = _responseValues(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final description = values['error_description'] ?? values['error'];
       throw GoogleDriveOAuthException(
@@ -357,6 +514,16 @@ class GoogleDriveOAuthClient {
     );
   }
 
+  static Map<String, dynamic> _responseValues(http.Response response) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } on FormatException {
+      // The caller reports an operation-specific error.
+    }
+    return const {};
+  }
+
   void close() {
     if (_ownsClient) _client.close();
   }
@@ -386,9 +553,8 @@ class GoogleDriveOAuthClient {
       if ((Platform.isWindows || Platform.isLinux) &&
           redirect.scheme != 'http' &&
           redirect.scheme != 'https') {
-        return DesktopGoogleOAuthBrowser(
-          expectedRedirectUri: redirect,
-        ).authenticate(authorizationUri);
+        return DesktopGoogleOAuthBrowser(expectedRedirectUri: redirect)
+            .authenticate(authorizationUri);
       }
       return _authenticateInBrowser(authorizationUri, callbackUrlScheme);
     };

@@ -113,7 +113,7 @@ Uri? initialDesktopAppLinkFromArguments(
   List<String> arguments, {
   required TargetPlatform platform,
 }) {
-  if (!supportsGoogleDriveChimahonSync(platform)) return null;
+  if (!supportsDesktopChimahonSync(platform)) return null;
   const supportedSchemes = {'mangayomi', 'app.chimahon.google.oauth'};
   for (final argument in arguments) {
     final uri = Uri.tryParse(argument);
@@ -448,7 +448,9 @@ class _MyAppState extends ConsumerState<MyApp>
     );
     _initBackgroundWork();
     customDns = ref.read(customDnsStateProvider);
-    if (kDebugMode && supportsGoogleDriveChimahonSyncOnCurrentPlatform) {
+    if (kDebugMode &&
+        !kIsWeb &&
+        supportsDesktopChimahonSync(defaultTargetPlatform)) {
       final previewRunner = GoogleDriveChimahonPreviewRunner.forDatabase(isar);
       _googleDriveDiagnosticHandler = GoogleDriveDebugDiagnosticHandler(
         syncPreview: (referenceBackupBytes) =>

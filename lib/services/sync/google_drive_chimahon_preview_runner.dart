@@ -684,7 +684,7 @@ class _DefaultGoogleDriveChimahonPreviewOAuthSession
   final GoogleDriveOAuthClient _client = GoogleDriveOAuthClient();
 
   @override
-  String get clientId => _client.config.clientId;
+  String get clientId => _client.clientId;
 
   @override
   Future<String> refreshAccessToken(String refreshToken) async =>
