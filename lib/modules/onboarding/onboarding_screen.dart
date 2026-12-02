@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
@@ -95,6 +96,35 @@ enum _Step { libraries, navigation, repository }
 class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
     with WidgetsBindingObserver {
   final _controller = TextEditingController();
+  final FocusNode _repoUrlFocusNode = FocusNode();
+
+  KeyEventResult _handleRepoUrlKey(FocusNode node, KeyEvent event) {
+    if (!isTv || event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    // On Android TV, autofocus gives the field a caret without opening the
+    // on-screen keyboard. A second focus request on an already focused field
+    // does not show it either; an explicit text-input request does.
+    if (tvIsSelectKey(event.logicalKey)) {
+      if (event is KeyDownEvent) {
+        unawaited(
+          SystemChannels.textInput.invokeMethod<void>('TextInput.show'),
+        );
+      }
+      return KeyEventResult.handled;
+    }
+    // A single-line EditableText uses Up/Down for its cursor. Let the remote
+    // leave the field after the TV keyboard has been dismissed.
+    final direction = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+      _ => null,
+    };
+    if (direction == null) return KeyEventResult.ignored;
+    return _repoUrlFocusNode.focusInDirection(direction)
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
+  }
 
   _Step _step = _firstStep;
 
@@ -186,6 +216,7 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _repoUrlFocusNode.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -668,6 +699,37 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
       ? l10n.onboarding_continue
       : l10n.onboarding_skip;
 
+  Widget _repoUrlField(AppLocalizations l10n) {
+    final field = TextField(
+      controller: _controller,
+      focusNode: _repoUrlFocusNode,
+      // The remote's first OK should open the keyboard rather than land on
+      // something the user has to hunt for.
+      autofocus: isTv,
+      autocorrect: false,
+      enabled: !_adding,
+      keyboardType: TextInputType.url,
+      onChanged: (_) => setState(() => _error = null),
+      onSubmitted: (_) => _urlLooksValid && !_adding ? _addRepo() : null,
+      decoration: InputDecoration(
+        border: const OutlineInputBorder(),
+        isDense: true,
+        labelText: l10n.repo_url,
+        errorText: _error,
+        errorMaxLines: 3,
+      ),
+    );
+    // EditableText owns the field's Focus widget and updates its node on
+    // rebuild, so handle remote keys on an ancestor that it cannot replace.
+    return isTv
+        ? Focus(
+            skipTraversal: true,
+            onKeyEvent: _handleRepoUrlKey,
+            child: field,
+          )
+        : field;
+  }
+
   List<Widget> _stepBody(AppLocalizations l10n) => switch (_step) {
     _Step.libraries => [
       _ChoiceRow<ItemType>(
@@ -722,24 +784,7 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
         ),
         const SizedBox(height: 16),
       ],
-      TextField(
-        controller: _controller,
-        // The remote's first OK should open the keyboard rather than land on
-        // something the user has to hunt for.
-        autofocus: isTv,
-        autocorrect: false,
-        enabled: !_adding,
-        keyboardType: TextInputType.url,
-        onChanged: (_) => setState(() => _error = null),
-        onSubmitted: (_) => _urlLooksValid && !_adding ? _addRepo() : null,
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
-          isDense: true,
-          labelText: l10n.repo_url,
-          errorText: _error,
-          errorMaxLines: 3,
-        ),
-      ),
+      _repoUrlField(l10n),
       const SizedBox(height: 12),
       FilledButton(
         onPressed: _urlLooksValid && !_adding ? _addRepo : null,

@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -563,12 +564,35 @@ void main() {
       expect(hidden, isNot(contains('/AnimeLibrary')));
     });
 
-    testWidgets('the url field takes focus, so OK opens the keyboard', (
+    testWidgets('OK opens the TV keyboard on the already focused URL field', (
       tester,
     ) async {
       await pump(tester);
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.autofocus, isTrue);
+      expect(field.focusNode?.hasPrimaryFocus, isTrue);
+
+      // Android TV may give an autofocused field a caret without showing the
+      // IME. Simulate that state and press the remote's OK button.
+      tester.testTextInput.hide();
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+    });
+
+    testWidgets('Down escapes the URL field after the keyboard closes', (
+      tester,
+    ) async {
+      await pump(tester);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.focusNode?.hasPrimaryFocus, isTrue);
+      tester.testTextInput.hide();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(field.focusNode?.hasPrimaryFocus, isFalse);
+      expect(FocusManager.instance.primaryFocus, isNotNull);
     });
 
     testWidgets('saves the first repository to the anime library', (

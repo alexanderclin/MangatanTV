@@ -13,6 +13,11 @@ on:
       SIGNING_KEY_PROPERTIES:
         description: Android signing properties, including storeFile=upload-keystore.jks
   workflow_dispatch:
+    inputs:
+      signed:
+        description: Build an installable APK with the configured release key
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,15 +65,21 @@ jobs:
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
 
+      - name: Test TV onboarding and extension server
+        run: >-
+          flutter test --no-pub
+          test/widgets/onboarding_screen_test.dart
+          test/services/m_extension_server_test.dart
+
       - name: Build debug TV APK
-        if: inputs.release_tag == ''
+        if: inputs.release_tag == '' && !inputs.signed
         run: |
           flutter build apk --debug --no-pub
           mv build/app/outputs/flutter-apk/app-debug.apk \
              MangatanTV-android-tv-debug.apk
 
       - name: Upload Android TV debug artifact
-        if: inputs.release_tag == ''
+        if: inputs.release_tag == '' && !inputs.signed
         uses: actions/upload-artifact@v4.6.2
         with:
           name: MangatanTV-android-tv-debug
@@ -76,9 +87,9 @@ jobs:
           if-no-files-found: error
 
       - name: Build and verify signed TV APKs
-        if: inputs.release_tag != ''
+        if: inputs.release_tag != '' || inputs.signed
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ inputs.release_tag || format('test-{0}', github.run_number) }}
           SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
           SIGNING_KEY_PROPERTIES: ${{ secrets.SIGNING_KEY_PROPERTIES }}
         run: |
@@ -104,9 +115,9 @@ jobs:
           done
 
       - name: Upload signed Android TV release APKs
-        if: inputs.release_tag != ''
+        if: inputs.release_tag != '' || inputs.signed
         uses: actions/upload-artifact@v4.6.2
         with:
-          name: Mangatan-${{ inputs.release_tag }}-android-tv
+          name: Mangatan-${{ inputs.release_tag || format('test-{0}', github.run_number) }}-android-tv
           path: release-android-tv/*.apk
           if-no-files-found: error
