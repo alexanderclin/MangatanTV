@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
@@ -135,6 +136,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   bool _loading = true;
   bool _importing = false;
   bool _downloadingRecommended = false;
+  String? _recommendedProgress;
   bool _checkingDictionaryUpdates = false;
   bool _dictionaryAutoUpdate = false;
   int _dictionaryAutoUpdateHours = 24;
@@ -319,56 +321,31 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
       final batchImport = paths.length > 1;
       for (final path in paths) {
         try {
-          final imported = await HoshidictsLookupBackend.instance
-              .importDictionary(
-                zipPath: path,
-                outputDir: root.path,
-                lowRam: batchImport,
-              );
-          if (!imported.success) {
-            failedImports.add(
-              '${p.basename(path)}: ${imported.errors.join('; ')}',
-            );
-            continue;
-          }
-          await DictionaryStorage.instance.recordImport(
-            name: imported.title,
-            termCount: imported.termCount,
-            frequencyCount: imported.freqCount,
-            pitchCount: imported.pitchCount,
-            kanjiCount: imported.kanjiCount,
+          importedNames.add(
+            await _importDictionaryArchive(
+              path,
+              root.path,
+              lowRam: batchImport,
+            ),
           );
-          importedNames.add(imported.title);
         } catch (error) {
           failedImports.add('${p.basename(path)}: $error');
         }
       }
-      var updatedProfile = _activeProfile;
-      final installedBefore = _dictionaries.map((item) => item.name).toList();
-      for (final name in importedNames) {
-        updatedProfile = updatedProfile.withInstalledDictionary(
-          name,
-          installedBefore: installedBefore,
-        );
-      }
-      if (!identical(updatedProfile, _activeProfile)) {
-        await _updateActiveProfile(updatedProfile);
-      }
-      if (importedNames.isNotEmpty) {
-        await HoshidictsLookupBackend.instance.reloadFromStorage();
-      }
-      await _load();
-      if (failedImports.isEmpty) {
+      await _finishDictionaryImports(importedNames);
+      if (batchImport) {
+        final summary = 'Imported ${importedNames.length} dictionaries';
+        final failures = failedImports.isEmpty
+            ? ''
+            : '. Failed ${failedImports.length}: '
+                  '${failedImports.take(2).join(' | ')}'
+                  '${failedImports.length > 2 ? ' | …' : ''}';
+        botToast('$summary$failures', second: failedImports.isEmpty ? 4 : 7);
+      } else if (failedImports.isEmpty) {
         botToast('Imported ${importedNames.join(', ')}', second: 4);
-      } else if (importedNames.isEmpty) {
-        botToast(
-          'Dictionary import failed: ${failedImports.join(' | ')}',
-          second: 7,
-        );
       } else {
         botToast(
-          'Imported ${importedNames.join(', ')}. Failed: '
-          '${failedImports.join(' | ')}',
+          'Dictionary import failed: ${failedImports.join(' | ')}',
           second: 7,
         );
       }
@@ -379,72 +356,225 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     }
   }
 
+  Future<String> _importDictionaryArchive(
+    String zipPath,
+    String rootPath, {
+    required bool lowRam,
+  }) async {
+    final imported = await HoshidictsLookupBackend.instance.importDictionary(
+      zipPath: zipPath,
+      outputDir: rootPath,
+      lowRam: lowRam,
+    );
+    if (!imported.success) {
+      throw FormatException(imported.errors.join('; '));
+    }
+    await DictionaryStorage.instance.recordImport(
+      name: imported.title,
+      termCount: imported.termCount,
+      frequencyCount: imported.freqCount,
+      pitchCount: imported.pitchCount,
+      kanjiCount: imported.kanjiCount,
+    );
+    return imported.title;
+  }
+
+  Future<void> _finishDictionaryImports(List<String> importedNames) async {
+    var updatedProfile = _activeProfile;
+    final installedBefore = _dictionaries.map((item) => item.name).toList();
+    for (final name in importedNames) {
+      updatedProfile = updatedProfile.withInstalledDictionary(
+        name,
+        installedBefore: installedBefore,
+      );
+    }
+    if (!identical(updatedProfile, _activeProfile)) {
+      await _updateActiveProfile(updatedProfile);
+    }
+    if (importedNames.isNotEmpty) {
+      await HoshidictsLookupBackend.instance.reloadFromStorage();
+    }
+    await _load();
+  }
+
   Future<void> _chooseRecommendedDictionary() async {
     final language = _dictionaryLanguage.isEmpty ? 'ja' : _dictionaryLanguage;
-    final selected = await showDialog<RecommendedDictionary>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Recommended $language dictionaries'),
-        content: SizedBox(
-          width: 620,
-          height: 500,
-          child: FutureBuilder<List<RecommendedDictionary>>(
-            future: loadRecommendedDictionaries(language),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData && !snapshot.hasError) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snapshot.hasError) {
-                return Center(
-                  child: Text(
-                    'Could not load recommendations: ${snapshot.error}',
-                  ),
-                );
-              }
-              final items = snapshot.data!;
-              if (items.isEmpty) {
-                return const Center(
-                  child: Text('No recommendations for this language.'),
-                );
-              }
-              return ListView.builder(
-                itemCount: items.length,
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return ListTile(
-                    autofocus: isTv && index == 0,
-                    title: Text(item.name),
-                    subtitle: Text('${item.category} · ${item.description}'),
-                    trailing: const Icon(Icons.download_outlined),
-                    onTap: () => Navigator.pop(dialogContext, item),
+    final recommendations = loadRecommendedDictionaries(language);
+    final selected =
+        await showDialog<
+          ({bool all, List<RecommendedDictionary> dictionaries})
+        >(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text('Recommended $language dictionaries'),
+            content: SizedBox(
+              width: 620,
+              height: 500,
+              child: FutureBuilder<List<RecommendedDictionary>>(
+                future: recommendations,
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData && !snapshot.hasError) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text(
+                        'Could not load recommendations: ${snapshot.error}',
+                      ),
+                    );
+                  }
+                  final items = snapshot.data!;
+                  if (items.isEmpty) {
+                    return const Center(
+                      child: Text('No recommendations for this language.'),
+                    );
+                  }
+                  final remaining = recommendedDictionariesToInstall(
+                    items,
+                    _dictionaries.map((dictionary) => dictionary.name),
+                  );
+                  return ListView.builder(
+                    itemCount: items.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return ListTile(
+                          autofocus: isTv,
+                          leading: const Icon(
+                            Icons.download_for_offline_outlined,
+                          ),
+                          title: Text(
+                            'Install all remaining (${remaining.length})',
+                          ),
+                          subtitle: const Text(
+                            'Download every recommendation for this language; skip installed dictionaries',
+                          ),
+                          enabled: remaining.isNotEmpty,
+                          onTap: () => Navigator.pop(dialogContext, (
+                            all: true,
+                            dictionaries: remaining,
+                          )),
+                        );
+                      }
+                      final item = items[index - 1];
+                      return ListTile(
+                        title: Text(item.name),
+                        subtitle: Text(
+                          '${item.category} · ${item.description}',
+                        ),
+                        trailing: const Icon(Icons.download_outlined),
+                        onTap: () => Navigator.pop(dialogContext, (
+                          all: false,
+                          dictionaries: [item],
+                        )),
+                      );
+                    },
                   );
                 },
-              );
-            },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+            ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
-    );
+        );
     if (selected == null || !mounted) return;
-    setState(() => _downloadingRecommended = true);
+    if (selected.all) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Install ${selected.dictionaries.length} dictionaries?'),
+          content: Text(
+            'Download and import all remaining $language recommendations. '
+            'This may take a while and use substantial storage.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Install all'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    setState(() {
+      _downloadingRecommended = true;
+      _importing = true;
+    });
+    final importedNames = <String>[];
+    final failures = <String>[];
     try {
-      botToast('Downloading ${selected.name}…');
-      final archive = await downloadRecommendedDictionary(selected);
-      try {
-        await _importDictionaryPaths([archive.path]);
-      } finally {
-        await archive.parent.delete(recursive: true);
+      final root = await DictionaryStorage.instance.rootDirectory;
+      for (var index = 0; index < selected.dictionaries.length; index++) {
+        final dictionary = selected.dictionaries[index];
+        if (mounted) {
+          setState(
+            () => _recommendedProgress =
+                'Downloading ${index + 1}/${selected.dictionaries.length}: ${dictionary.name}',
+          );
+        }
+        File? archive;
+        try {
+          archive = await downloadRecommendedDictionary(dictionary);
+          if (mounted) {
+            setState(
+              () => _recommendedProgress =
+                  'Importing ${index + 1}/${selected.dictionaries.length}: ${dictionary.name}',
+            );
+          }
+          importedNames.add(
+            await _importDictionaryArchive(
+              archive.path,
+              root.path,
+              lowRam: selected.all,
+            ),
+          );
+        } catch (error) {
+          failures.add('${dictionary.name}: $error');
+        } finally {
+          if (archive != null) {
+            try {
+              await archive.parent.delete(recursive: true);
+            } catch (_) {}
+          }
+        }
+      }
+      if (mounted) {
+        setState(() => _recommendedProgress = 'Finishing dictionary setup…');
+      }
+      await _finishDictionaryImports(importedNames);
+      if (mounted) {
+        final imported = selected.all
+            ? 'Imported ${importedNames.length} dictionaries'
+            : importedNames.isEmpty
+            ? 'Dictionary install failed'
+            : 'Imported ${importedNames.first}';
+        botToast(
+          failures.isEmpty
+              ? imported
+              : '$imported. Failed ${failures.length}: '
+                    '${failures.take(2).join(' | ')}'
+                    '${failures.length > 2 ? ' | …' : ''}',
+          second: failures.isEmpty ? 4 : 7,
+        );
       }
     } catch (error) {
-      if (mounted) botToast('Dictionary download failed: $error', second: 7);
+      if (mounted) botToast('Dictionary install failed: $error', second: 7);
     } finally {
-      if (mounted) setState(() => _downloadingRecommended = false);
+      if (mounted) {
+        setState(() {
+          _downloadingRecommended = false;
+          _importing = false;
+          _recommendedProgress = null;
+        });
+      }
     }
   }
 
@@ -1426,8 +1556,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                 ListTile(
                   leading: const Icon(Icons.library_books_outlined),
                   title: const Text('Get recommended dictionaries'),
-                  subtitle: const Text(
-                    'Browse the Yomitan project catalog and install a dictionary',
+                  subtitle: Text(
+                    _recommendedProgress ?? 'Browse the Yomitan project catalog and install one or all',
                   ),
                   trailing: _downloadingRecommended
                       ? const SizedBox.square(

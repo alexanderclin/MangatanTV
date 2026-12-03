@@ -22,5 +22,12 @@ void main() {
     expect(dictionaries.first.category, 'terms');
     expect(dictionaries.first.description, 'Definitions');
     expect(parseRecommendedDictionaries(catalog, 'fr'), isEmpty);
+
+    expect(
+      recommendedDictionariesToInstall(dictionaries, [
+        ' japanese TERMS ',
+      ]).map((item) => item.name),
+      ['Frequency'],
+    );
   });
 }

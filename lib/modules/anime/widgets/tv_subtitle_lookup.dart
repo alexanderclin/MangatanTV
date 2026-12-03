@@ -7,6 +7,33 @@ import 'package:material_ui/material_ui.dart';
 
 typedef TvLookupSubtitle = ({String text, bool translation});
 
+Future<(DictionaryProfile, MiningContext)> prepareTvSubtitleLookupContext({
+  required Future<DictionaryProfile> profile,
+  required Future<MiningContext> Function() miningContext,
+  required String subtitleText,
+}) async {
+  DictionaryProfile resolvedProfile;
+  try {
+    resolvedProfile = await profile;
+  } catch (error) {
+    debugPrint('Subtitle lookup profile unavailable: ${error.runtimeType}');
+    resolvedProfile = const DictionaryProfile(
+      id: 'mangatan-default',
+      name: 'Default',
+    );
+  }
+  try {
+    return (resolvedProfile, await miningContext());
+  } catch (error) {
+    // Video capture and mining metadata are optional for text lookup.
+    debugPrint('Subtitle lookup context unavailable: ${error.runtimeType}');
+    return (
+      resolvedProfile,
+      MiningContext(mediaType: MiningMediaType.anime, sentence: subtitleText),
+    );
+  }
+}
+
 /// A Flutter-only popup so the remote can move between words and the actions
 /// on the results without handing focus to an embedded WebView.
 class TvSubtitleLookup extends StatefulWidget {
@@ -155,7 +182,11 @@ class _TvSubtitleLookupState extends State<TvSubtitleLookup> {
     final lookupLine = _line;
     final lookupContext = _lookupContexts.putIfAbsent(
       lookupLine,
-      () => (widget.profile, widget.miningContext(_text)).wait,
+      () => prepareTvSubtitleLookupContext(
+        profile: widget.profile,
+        miningContext: () => widget.miningContext(_text),
+        subtitleText: _text,
+      ),
     );
     return Shortcuts(
       shortcuts: const {

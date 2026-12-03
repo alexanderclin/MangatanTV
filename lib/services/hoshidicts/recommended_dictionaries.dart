@@ -19,6 +19,17 @@ class RecommendedDictionary {
   final Uri downloadUrl;
 }
 
+List<RecommendedDictionary> recommendedDictionariesToInstall(
+  Iterable<RecommendedDictionary> recommendations,
+  Iterable<String> installedNames,
+) {
+  final seen = installedNames.map((name) => name.trim().toLowerCase()).toSet();
+  return [
+    for (final dictionary in recommendations)
+      if (seen.add(dictionary.name.trim().toLowerCase())) dictionary,
+  ];
+}
+
 List<RecommendedDictionary> parseRecommendedDictionaries(
   String json,
   String language,

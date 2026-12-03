@@ -1343,20 +1343,37 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
         ? null
         : isar.sources.getSync(manga!.sourceId!);
     final capturePosition = frozenPosition ?? _currentPosition.value;
-    final imageBytes =
-        frozenImageBytes ??
-        await _player.screenshot(
+    Uint8List? imageBytes = frozenImageBytes;
+    if (imageBytes == null) {
+      try {
+        imageBytes = await _player.screenshot(
           format: 'image/png',
           includeLibassSubtitles: _includeSubtitles,
         );
-    final capture = imageBytes == null || imageBytes.isEmpty
-        ? null
-        : await _createSceneCapture(
-            subtitleText: subtitleText,
-            frozenImageBytes: imageBytes,
-            frozenPosition: capturePosition,
-            ocrTiming: ocrTiming,
-          );
+      } catch (error) {
+        // Dictionary lookup works without a screenshot; only Anki media loses
+        // the optional video frame on devices that cannot capture one.
+        debugPrint(
+          'Subtitle lookup screenshot unavailable: ${error.runtimeType}',
+        );
+      }
+    }
+    AnkiSceneCaptureHandle? capture;
+    if (imageBytes != null && imageBytes.isNotEmpty) {
+      try {
+        capture = await _createSceneCapture(
+          subtitleText: subtitleText,
+          frozenImageBytes: imageBytes,
+          frozenPosition: capturePosition,
+          ocrTiming: ocrTiming,
+        );
+      } catch (error) {
+        // Keep text lookup available if the optional scene metadata fails.
+        debugPrint(
+          'Subtitle lookup scene capture unavailable: ${error.runtimeType}',
+        );
+      }
+    }
     final video = _video.value;
     final fallbackSource = video?.videoTrack?.id ?? _firstVid.url;
     final audioTiming = capture == null
@@ -1374,6 +1391,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
         ? const <String, String>{}
         : Map<String, String>.unmodifiable(video!.headers!);
     final position = capture?.position ?? capturePosition;
+    final capturedImageBytes = imageBytes;
     return MiningContext(
       mediaType: MiningMediaType.anime,
       mangaId: manga?.id,
@@ -1387,9 +1405,9 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
       sentence: subtitleText,
       position: position,
       sourceUri: Uri.tryParse(_firstVid.originalUrl),
-      imageBytesLoader: imageBytes == null
+      imageBytesLoader: capturedImageBytes == null
           ? null
-          : () async => Uint8List.fromList(imageBytes),
+          : () async => Uint8List.fromList(capturedImageBytes),
       sentenceAudioLoader: selectedAudioSource.trim().isEmpty
           ? null
           : (format) => AnimeSentenceAudioService().capture(
