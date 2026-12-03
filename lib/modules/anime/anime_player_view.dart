@@ -1010,7 +1010,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
 
   void _updateSubtitleHistory(List<String> lines) {
     if (_subtitleCues.isNotEmpty) return;
-    final text = lines
+    final text = primarySubtitleLines(lines)
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .join('\n');
@@ -3773,7 +3773,9 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     final subtitles = <TvLookupSubtitle>[
       if (_primaryLayer.visible)
         (
-          text: displayedSubtitleText(_player.state.subtitle),
+          text: displayedSubtitleText(
+            primarySubtitleLines(_player.state.subtitle),
+          ),
           translation: false,
         ),
       if (_secondaryLayer.visible && !_maskTranslation)

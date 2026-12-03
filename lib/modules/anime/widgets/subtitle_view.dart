@@ -114,7 +114,7 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
     _subtitleSubscription = widget.controller.player.stream.subtitle.listen((
       value,
     ) {
-      final text = value
+      final text = (widget.subtitleOverride ?? primarySubtitleLines(value))
           .map((line) => line.trim())
           .where((line) => line.isNotEmpty)
           .join('\n');
@@ -577,7 +577,7 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
             widget.configuration.textScaler ??
             TextScaler.linear(textScaleFactor);
         final subtitleText = displayedSubtitleText(
-          widget.subtitleOverride ?? subtitle,
+          widget.subtitleOverride ?? primarySubtitleLines(subtitle),
         );
         final remoteHighlight = widget.remoteHighlight;
         final highlightRemotely = remoteHighlight?.text == subtitleText;

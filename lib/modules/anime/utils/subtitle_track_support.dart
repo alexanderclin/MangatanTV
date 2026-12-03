@@ -7,6 +7,11 @@ const bitmapSubtitleCodecs = <String>{
   'xsub',
 };
 
+/// media_kit stores primary and secondary mpv text in the same list.
+/// The secondary text has its own layer, so it must not enter the primary one.
+List<String> primarySubtitleLines(List<String> lines) =>
+    lines.isEmpty ? const [] : [lines.first];
+
 bool isBitmapSubtitleCodec(String? codec) {
   return bitmapSubtitleCodecs.contains(codec?.trim().toLowerCase());
 }
