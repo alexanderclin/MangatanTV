@@ -34,6 +34,7 @@ import 'package:mangayomi/models/video.dart' as vid;
 import 'package:mangayomi/modules/anime/providers/anime_player_controller_provider.dart';
 import 'package:mangayomi/modules/anime/providers/auto_play_next_provider.dart';
 import 'package:mangayomi/modules/anime/providers/state_provider.dart';
+import 'package:mangayomi/modules/anime/subtitle_track_options.dart';
 import 'package:mangayomi/modules/anime/utils/audio_track_fallback.dart';
 import 'package:mangayomi/modules/anime/utils/audio_track_label.dart';
 import 'package:mangayomi/modules/anime/utils/playback_error_report.dart';
@@ -411,6 +412,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   bool _jimakuAutoLoadAttempted = false;
   bool _jimakuLoading = false;
   final List<SubtitleTrack> _jimakuSubtitleTracks = [];
+  final Map<String, String> _nativeExternalSubtitleIds = {};
   String? _activeJimakuSubtitlePath;
   bool _showSubtitleList = false;
   bool _videoOcrCapturing = false;
@@ -938,7 +940,28 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
 
   Future<void> _setSubtitleTrack(SubtitleTrack track) async {
     if (track == _secondaryTrack) await _selectSecondarySubtitle(null);
-    await _player.setSubtitleTrack(track);
+    final platform = _player.platform;
+    if (track.uri && platform is NativePlayer) {
+      // media_kit uses `sub-add select` for URI tracks, which adds another mpv
+      // entry every time the same Jimaku file is selected.
+      await platform.command([
+        'sub-add',
+        track.id,
+        'cached',
+        track.title ?? 'external',
+        track.language ?? 'auto',
+      ]);
+      final nativeId = await _nativeAudioProperty(platform, 'sid');
+      if (nativeId == null || nativeId == 'no' || nativeId == 'auto') {
+        throw StateError('The subtitle file did not become the active track.');
+      }
+      _nativeExternalSubtitleIds[track.id] = nativeId;
+      await _player.setSubtitleTrack(
+        SubtitleTrack(nativeId, track.title, track.language),
+      );
+    } else {
+      await _player.setSubtitleTrack(track);
+    }
     _activeJimakuSubtitlePath = _jimakuSubtitlePathFor(track);
     _activateSubtitleCuesForTrack(track);
     _syncNativeSubtitlePaintSoon();
@@ -946,7 +969,8 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
 
   String? _jimakuSubtitlePathFor(SubtitleTrack track) {
     for (final subtitle in _jimakuSubtitleTracks) {
-      if (track.id == subtitle.id || track.title == subtitle.title) {
+      if (track.id == subtitle.id ||
+          track.id == _nativeExternalSubtitleIds[subtitle.id]) {
         return subtitle.id;
       }
     }
@@ -1689,19 +1713,6 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
     final selected = _jimakuSubtitleTracks.firstWhere(
       (track) => track.id == selectedPath,
     );
-    final platform = _player.platform;
-    if (platform is NativePlayer) {
-      for (final subtitle in _jimakuSubtitleTracks) {
-        if (subtitle == selected) continue;
-        await platform.command([
-          'sub-add',
-          subtitle.id,
-          'auto',
-          subtitle.title ?? path.basename(subtitle.id),
-          subtitle.language ?? 'ja',
-        ]);
-      }
-    }
     await _setSubtitleTrack(selected);
   }
 
@@ -1986,6 +1997,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
   Future<void> _openMedia(VideoPrefs prefs, [Duration? position]) async {
     final start = position ?? _currentPosition.value;
     _resetAudioFallbackState(resetRequestedLanguage: true);
+    _nativeExternalSubtitleIds.clear();
     try {
       await _player.open(
         playbackMedia(
@@ -2475,11 +2487,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
   }
 
   List<VideoPrefs> _subtitleTrackOptions() {
-    List<VideoPrefs> videoSubtitle = _player.state.tracks.subtitle
-        .toList()
-        .map((e) => VideoPrefs(isLocal: true, subtitle: e))
-        .toList();
-
+    final sourceTracks = <SubtitleTrack>[];
     List<String> subs = [];
     if (widget.videos.isNotEmpty) {
       for (var video in widget.videos) {
@@ -2488,24 +2496,22 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
             final file = sub.file!;
             final label = sub.label;
             final language = sub.language ?? label;
-            videoSubtitle.add(
-              VideoPrefs(
-                isLocal: widget.isLocal,
-                subtitle: (file.startsWith("http") || file.startsWith("file"))
-                    ? SubtitleTrack.uri(file, title: label, language: language)
-                    : SubtitleTrack.data(
-                        file,
-                        title: label,
-                        language: language,
-                      ),
-              ),
+            sourceTracks.add(
+              (file.startsWith("http") || file.startsWith("file"))
+                  ? SubtitleTrack.uri(file, title: label, language: language)
+                  : SubtitleTrack.data(file, title: label, language: language),
             );
             subs.add(sub.file!);
           }
         }
       }
     }
-    return videoSubtitle;
+    return distinctSubtitleTracks(
+      nativeTracks: _player.state.tracks.subtitle,
+      sourceTracks: sourceTracks,
+      jimakuTracks: _jimakuSubtitleTracks,
+      nativeExternalIds: _nativeExternalSubtitleIds,
+    ).map((track) => VideoPrefs(subtitle: track)).toList();
   }
 
   Widget _videoSubtitle(
@@ -2516,9 +2522,6 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
   }) {
     var videoSubtitle = _subtitleTrackOptions();
     final subtitle = activeSubtitle;
-    final subtitleOff = subtitle.id == 'no' || subtitle.id == 'auto';
-    final activeTitle =
-        subtitle.title ?? subtitle.language ?? subtitle.channels;
     videoSubtitle = videoSubtitle
         .map((e) {
           VideoPrefs vid = e;
@@ -2669,19 +2672,23 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
                 sub.subtitle?.channels ??
                 "None";
 
-            // A track without a title must never fall back to "None" and
-            // highlight the off row; match concrete tracks by id first.
-            final selected = sub.subtitle?.id == 'no'
-                ? subtitleOff
-                : !subtitleOff &&
-                      (sub.subtitle?.id == subtitle.id ||
-                          (activeTitle != null && title == activeTitle));
+            final selected = isSubtitleTrackSelected(
+              sub.subtitle!,
+              subtitle,
+              _nativeExternalSubtitleIds,
+            );
             return GestureDetector(
               onTap: () {
                 Navigator.pop(context);
-                try {
-                  unawaited(_setSubtitleTrack(sub.subtitle!));
-                } catch (_) {}
+                unawaited(
+                  _setSubtitleTrack(
+                    subtitleTrackForTap(
+                      sub.subtitle!,
+                      subtitle,
+                      _nativeExternalSubtitleIds,
+                    ),
+                  ),
+                );
               },
               child: textWidget(title, selected),
             );
@@ -3492,16 +3499,25 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
                         .where(
                           (track) => track.id != 'auto' && track.id != 'no',
                         ),
-                    ..._jimakuSubtitleTracks,
                   })
                     (
                       label: track.id == 'no'
                           ? 'Off'
                           : track.title ?? track.language ?? track.id,
-                      selected:
-                          active == track ||
-                          (track.id == 'no' && active.id == 'auto'),
-                      onTap: () => unawaited(_setSubtitleTrack(track)),
+                      selected: isSubtitleTrackSelected(
+                        track,
+                        active,
+                        _nativeExternalSubtitleIds,
+                      ),
+                      onTap: () => unawaited(
+                        _setSubtitleTrack(
+                          subtitleTrackForTap(
+                            track,
+                            _player.state.track.subtitle,
+                            _nativeExternalSubtitleIds,
+                          ),
+                        ),
+                      ),
                     ),
                   (
                     label: 'Dual subtitles',
@@ -3682,19 +3698,20 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
       builder: (context) => ValueListenableBuilder<int>(
         valueListenable: _subtitleSettingsRevision,
         builder: (context, _, _) => DualSubtitleSettings(
-          tracks:
-              {
-                    ..._subtitleTrackOptions().map((item) => item.subtitle!),
-                    ..._jimakuSubtitleTracks,
-                  }
-                  .where(
-                    (track) =>
-                        track.id != 'no' &&
-                        track.id != 'auto' &&
-                        track != primary &&
-                        !isBitmapSubtitleCodec(track.codec),
-                  )
-                  .toList(),
+          tracks: _subtitleTrackOptions()
+              .map((item) => item.subtitle!)
+              .where(
+                (track) =>
+                    track.id != 'no' &&
+                    track.id != 'auto' &&
+                    !isSubtitleTrackSelected(
+                      track,
+                      primary,
+                      _nativeExternalSubtitleIds,
+                    ) &&
+                    !isBitmapSubtitleCodec(track.codec),
+              )
+              .toList(),
           activeTrack: _secondaryTrack,
           onTrack: (track) => unawaited(_selectSecondarySubtitle(track)),
           onLoadFile: () async {
