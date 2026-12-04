@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
+import 'package:mangayomi/modules/mining/lookup_touch_tap.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_glossary.dart';
 import 'package:mangayomi/modules/mining/widgets/renshuu_word_export.dart';
 import 'package:mangayomi/services/mining/renshuu_service.dart';
@@ -457,6 +458,7 @@ class _DictionaryPopupOverlayHostState
   int _presentationGeneration = 0;
   int? _pendingOutsidePointer;
   int? _pendingOutsideGeneration;
+  final _outsideTouchTap = LookupTouchTap();
   final _rootController = HoshiDictionaryPopupController();
   final List<_DictionaryChildPopup> _children = [];
   int _nextChildId = 0;
@@ -531,6 +533,9 @@ class _DictionaryPopupOverlayHostState
   }
 
   void _handleGlobalPointer(PointerEvent event) {
+    final allowsDismissal =
+        event is! PointerUpEvent || _outsideTouchTap.allowsLift(event);
+    _outsideTouchTap.track(event);
     if (event is PointerHoverEvent && _visible) {
       // A native desktop WebView can swallow MouseRegion exit notifications.
       // Flutter receives pointer events again as soon as the cursor returns
@@ -566,7 +571,7 @@ class _DictionaryPopupOverlayHostState
     if (event is! PointerUpEvent) return;
     final generation = _pendingOutsideGeneration;
     _clearPendingOutsideDismissal();
-    if (generation == null) return;
+    if (generation == null || !allowsDismissal) return;
 
     // Reader lookups are recognized on pointer-up. Give that callback a
     // chance to replace the request before dismissing so successive clicks

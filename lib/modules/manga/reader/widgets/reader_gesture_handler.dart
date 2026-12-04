@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mangayomi/modules/mining/lookup_touch_tap.dart';
 import 'package:mangayomi/modules/mining/reader_lookup_trigger.dart';
 import 'package:mangayomi/modules/mining/widgets/reader_ocr_overlay.dart';
 import 'package:mangayomi/utils/extensions/build_context_extensions.dart';
@@ -401,12 +402,14 @@ class _TwoFingerOcrToggle extends StatefulWidget {
 }
 
 class _TwoFingerOcrToggleState extends State<_TwoFingerOcrToggle> {
+  final _lookupTap = LookupTouchTap();
   final Set<int> _pointers = {};
   final Map<int, Offset> _starts = {};
   DateTime? _startedAt;
   bool _candidate = false;
 
   void _down(PointerDownEvent event) {
+    _lookupTap.track(event);
     if (isDesktop) return;
     _pointers.add(event.pointer);
     _starts[event.pointer] = event.position;
@@ -419,6 +422,7 @@ class _TwoFingerOcrToggleState extends State<_TwoFingerOcrToggle> {
   }
 
   void _move(PointerMoveEvent event) {
+    _lookupTap.track(event);
     final start = _starts[event.pointer];
     if (_candidate && start != null && (event.position - start).distance > 24) {
       _candidate = false;
@@ -426,6 +430,7 @@ class _TwoFingerOcrToggleState extends State<_TwoFingerOcrToggle> {
   }
 
   void _up(PointerUpEvent event) {
+    _lookupTap.track(event);
     final shouldToggle =
         _candidate &&
         _pointers.length == 2 &&
@@ -442,6 +447,7 @@ class _TwoFingerOcrToggleState extends State<_TwoFingerOcrToggle> {
   }
 
   void _cancel(PointerCancelEvent event) {
+    _lookupTap.track(event);
     _pointers.remove(event.pointer);
     _starts.remove(event.pointer);
     _candidate = false;
@@ -485,22 +491,31 @@ class _ZoneGestureDetector extends StatefulWidget {
 }
 
 class _ZoneGestureDetectorState extends State<_ZoneGestureDetector> {
-  bool _pointerHandledByOcr = false;
-  bool _lookupPointer = false;
-  bool _lookupPointerUsesPrimaryButton = false;
-  bool _popupDismissPointer = false;
-  bool _middleHoverPointer = false;
+  bool _suppressTap = false;
+  final _presses =
+      <
+        int,
+        ({
+          bool primary,
+          bool dismissPopup,
+          bool middleHover,
+          bool? popupWasVisible,
+        })
+      >{};
 
   @override
   Widget build(BuildContext context) {
+    final lookupTap = context
+        .findAncestorStateOfType<_TwoFingerOcrToggleState>()!
+        ._lookupTap;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTapUp: (_) {
-        final handled = _pointerHandledByOcr;
-        _pointerHandledByOcr = false;
-        if (!handled) widget.onTap();
+        final suppress = _suppressTap;
+        _suppressTap = false;
+        if (!suppress) widget.onTap();
       },
-      onTapCancel: () => _pointerHandledByOcr = false,
+      onTapCancel: () => _suppressTap = false,
       onDoubleTapDown: widget.onDoubleTapDown != null
           ? (details) => widget.onDoubleTapDown!(details.globalPosition)
           : null,
@@ -512,52 +527,57 @@ class _ZoneGestureDetectorState extends State<_ZoneGestureDetector> {
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (event) {
-          _lookupPointerUsesPrimaryButton = event.buttons == kPrimaryButton;
-          _popupDismissPointer =
-              isDesktop &&
-              event.kind == PointerDeviceKind.mouse &&
-              _lookupPointerUsesPrimaryButton;
-          _middleHoverPointer = ReaderOcrState.handleMiddleLookupStart(
+          final primary = event.buttons == kPrimaryButton;
+          final desktopMouse =
+              isDesktop && event.kind == PointerDeviceKind.mouse;
+          final middleHover = ReaderOcrState.handleMiddleLookupStart(
             event.position,
             event.buttons,
           );
-          final additionalLeftClick =
-              isDesktop &&
-              event.kind == PointerDeviceKind.mouse &&
-              ReaderLookupTriggerState.additionalLeftClick.value;
-          _lookupPointer = ReaderOcrState.lookupOnHover.value
-              ? _lookupPointerUsesPrimaryButton
-              : _middleHoverPointer ||
-                    readerLookupTriggerMatchesPointer(
-                      ReaderLookupTriggerState.trigger.value,
-                      event.buttons,
-                      additionalLeftClick: additionalLeftClick,
-                    );
-          if (_lookupPointer && !_middleHoverPointer) {
-            ReaderOcrState.handlePointerDown(event.position);
-          }
+          final lookup = ReaderOcrState.lookupOnHover.value
+              ? primary
+              : readerLookupTriggerMatchesPointer(
+                  ReaderLookupTriggerState.trigger.value,
+                  event.buttons,
+                  additionalLeftClick:
+                      desktopMouse &&
+                      ReaderLookupTriggerState.additionalLeftClick.value,
+                );
+          _presses[event.pointer] = (
+            primary: primary,
+            dismissPopup: desktopMouse && primary,
+            middleHover: middleHover,
+            popupWasVisible: lookup && !middleHover
+                ? ReaderOcrState.handlePointerDown(event.position)
+                : null,
+          );
         },
         onPointerUp: (event) {
-          if (_middleHoverPointer) {
+          final press = _presses.remove(event.pointer);
+          if (press == null) return;
+          if (press.middleHover) {
             ReaderOcrState.handleMiddleLookupEnd();
-          } else {
-            final handled = _lookupPointer
-                ? ReaderOcrState.handlePointerUp(event.position)
-                : _popupDismissPointer && ReaderOcrState.dismissActiveLookup();
-            _pointerHandledByOcr = _lookupPointerUsesPrimaryButton && handled;
+            return;
           }
-          _lookupPointer = false;
-          _lookupPointerUsesPrimaryButton = false;
-          _popupDismissPointer = false;
-          _middleHoverPointer = false;
+          // This child receives the lift before the ancestor releases it
+          // from the tracker. A drag or pinch must never act like a tap.
+          if (!lookupTap.allowsLift(event)) {
+            _suppressTap = press.primary;
+            return;
+          }
+          final popupWasVisible = press.popupWasVisible;
+          final handled = popupWasVisible != null
+              ? ReaderOcrState.handlePointerUp(
+                  event.position,
+                  popupWasVisibleOnPointerDown: popupWasVisible,
+                )
+              : press.dismissPopup && ReaderOcrState.dismissActiveLookup();
+          _suppressTap = press.primary && handled;
         },
-        onPointerCancel: (_) {
-          if (_lookupPointer) ReaderOcrState.handlePointerCancel();
-          if (_middleHoverPointer) ReaderOcrState.handleMiddleLookupEnd();
-          _lookupPointer = false;
-          _lookupPointerUsesPrimaryButton = false;
-          _popupDismissPointer = false;
-          _middleHoverPointer = false;
+        onPointerCancel: (event) {
+          if (_presses.remove(event.pointer)?.middleHover ?? false) {
+            ReaderOcrState.handleMiddleLookupEnd();
+          }
         },
         child: const SizedBox.expand(),
       ),

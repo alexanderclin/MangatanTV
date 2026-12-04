@@ -63,7 +63,6 @@ class ReaderOcrState {
   static int _mokuroWebsiteLoads = 0;
   static bool _usingMokuroWebsiteData = false;
   static int _paintGeneration = 0;
-  static bool _popupWasVisibleOnPointerDown = false;
   static Offset? _lastPointerPosition;
   static bool _middleLookupActive = false;
   static List<UChapDataPreload> _lastScanPages = const [];
@@ -237,9 +236,10 @@ class ReaderOcrState {
     }
   }
 
-  static bool handlePointerUp(Offset globalPosition) {
-    final popupWasVisible = _popupWasVisibleOnPointerDown;
-    _popupWasVisibleOnPointerDown = false;
+  static bool handlePointerUp(
+    Offset globalPosition, {
+    required bool popupWasVisibleOnPointerDown,
+  }) {
     if (!enabled.value) return false;
     if (dismissActiveLookupAt(globalPosition)) return true;
     if (!lookupOnHover.value && _heldLookupActive) {
@@ -247,7 +247,7 @@ class ReaderOcrState {
       return true;
     }
     if (lookupOnHover.value) {
-      if (!popupWasVisible) return false;
+      if (!popupWasVisibleOnPointerDown) return false;
       _dismissHoverPopup();
       clearActive();
       return true;
@@ -257,7 +257,7 @@ class ReaderOcrState {
       clearActive();
       final dismissedPopup = DictionaryLookupPopup.dismissActive();
       return readerOcrShouldConsumeMissedTap(
-        popupWasVisibleOnPointerDown: popupWasVisible,
+        popupWasVisibleOnPointerDown: popupWasVisibleOnPointerDown,
         dismissedPopup: dismissedPopup,
       );
     }
@@ -291,14 +291,9 @@ class ReaderOcrState {
     return true;
   }
 
-  static void handlePointerDown(Offset globalPosition) {
+  static bool handlePointerDown(Offset globalPosition) {
     _lastPointerPosition = globalPosition;
-    _popupWasVisibleOnPointerDown = DictionaryLookupPopup.isActive;
-  }
-
-  static void handlePointerCancel() {
-    _popupWasVisibleOnPointerDown = false;
-    _middleLookupActive = false;
+    return DictionaryLookupPopup.isActive;
   }
 
   static bool handleMiddleLookupStart(Offset globalPosition, int buttons) {
