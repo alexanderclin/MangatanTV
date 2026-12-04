@@ -101,6 +101,39 @@ void main() {
     expect(find.text('漫画'), findsNothing);
   });
 
+  testWidgets('reader search closes back to the same reader widget', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => Dialog.fullscreen(
+                  child: DictionaryLookupScreen(
+                    inReader: true,
+                    dataLoader: () async => _emptyDictionaryData,
+                  ),
+                ),
+              ),
+              child: const Text('Reader page 7'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Reader page 7'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Return to reader'), findsOneWidget);
+    await tester.tap(find.byTooltip('Return to reader'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reader page 7'), findsOneWidget);
+  });
+
   testWidgets('returns from dictionary settings without a setState error', (
     tester,
   ) async {

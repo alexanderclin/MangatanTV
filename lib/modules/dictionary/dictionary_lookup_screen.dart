@@ -18,7 +18,15 @@ bool dictionaryLookupUsesNativeRenderer(TargetPlatform platform) =>
     platform == TargetPlatform.linux;
 
 class DictionaryLookupScreen extends StatefulWidget {
-  const DictionaryLookupScreen({super.key, this.dataLoader});
+  const DictionaryLookupScreen({
+    super.key,
+    this.dataLoader,
+    this.inReader = false,
+  });
+
+  /// Reader search has no page/text selection to attach to an Anki card.
+  /// Keep it word-only and return to the exact reader route on dismissal.
+  final bool inReader;
 
   @visibleForTesting
   final Future<DictionaryLookupData> Function()? dataLoader;
@@ -117,6 +125,13 @@ class _DictionaryLookupScreenState extends State<DictionaryLookupScreen> {
     final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
+        leading: widget.inReader
+            ? IconButton(
+                tooltip: 'Return to reader',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              )
+            : null,
         title: Text(l10n.dictionary_lookup),
         actions: [
           IconButton(
@@ -218,6 +233,7 @@ class _DictionaryLookupScreenState extends State<DictionaryLookupScreen> {
                                                     vertical: 4,
                                                   ),
                                               showAnkiButton:
+                                                  !widget.inReader &&
                                                   data.ankiProfile.ankiEnabled,
                                             )
                                           : HoshiDictionaryPopup(
@@ -231,6 +247,7 @@ class _DictionaryLookupScreenState extends State<DictionaryLookupScreen> {
                                               ),
                                               controller: _popupController,
                                               preferences: data.preferences,
+                                              showAnkiButton: !widget.inReader,
                                               onMatchChanged: (_) {},
                                               onDismiss: _clearLookup,
                                               onLoadingChanged: (loading) {

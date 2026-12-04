@@ -61,6 +61,9 @@ class ReaderAppBar extends ConsumerWidget {
   /// Callback that opens the immersion statistics sheet.
   final VoidCallback? onStatsPressed;
 
+  /// Opens word search without leaving the current chapter.
+  final VoidCallback? onDictionarySearchPressed;
+
   /// Overrides route replacement when a reader can navigate chapters in place.
   final ValueChanged<Chapter>? onChapterSelected;
 
@@ -84,6 +87,7 @@ class ReaderAppBar extends ConsumerWidget {
     this.onRefreshPressed,
     this.onOcrPressed,
     this.onStatsPressed,
+    this.onDictionarySearchPressed,
     this.onChapterSelected,
     required this.backgroundColor,
     this.showChapterList = true,
@@ -197,11 +201,19 @@ class ReaderAppBar extends ConsumerWidget {
                           color: isBookmarked ? tokens.color.accentInk : null,
                         ),
                       ),
-                      if (refresh != null || webView != null)
+                      if (refresh != null ||
+                          webView != null ||
+                          onDictionarySearchPressed != null)
                         ShioriMenuButton(
                           tooltip: MaterialLocalizations.of(context)
                               .moreButtonTooltip,
                           items: [
+                            if (onDictionarySearchPressed != null)
+                              ShioriMenuItem(
+                                label: 'Search dictionary',
+                                icon: Icons.translate,
+                                onSelected: onDictionarySearchPressed!,
+                              ),
                             if (refresh != null)
                               ShioriMenuItem(
                                 label: context.l10n.refresh,

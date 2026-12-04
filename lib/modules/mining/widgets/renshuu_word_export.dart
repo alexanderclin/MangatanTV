@@ -5,18 +5,18 @@ import 'package:material_ui/material_ui.dart';
 
 bool _exporting = false;
 
-Future<bool> exportWordToRenshuu(
+Future<RenshuuAddResult?> exportWordToRenshuu(
   BuildContext context, {
   required String expression,
   required String reading,
 }) async {
-  if (_exporting || expression.trim().isEmpty) return false;
+  if (_exporting || expression.trim().isEmpty) return null;
   _exporting = true;
   try {
     final settings = await const RenshuuSettingsStore().read();
     if (settings == null) {
       botToast('Set up a Renshuu token and destination in Settings → Renshuu.');
-      return false;
+      return null;
     }
     final service = RenshuuService(token: settings.token);
     final results = renshuuWordMatches(
@@ -26,9 +26,9 @@ Future<bool> exportWordToRenshuu(
     );
     if (results.isEmpty) {
       botToast('This word was not found in the Renshuu dictionary.');
-      return false;
+      return null;
     }
-    if (!context.mounted) return false;
+    if (!context.mounted) return null;
     final word =
         results.length == 1 &&
             (results.single.expression == expression ||
@@ -51,20 +51,23 @@ Future<bool> exportWordToRenshuu(
               ],
             ),
           );
-    if (word == null) return false;
+    if (word == null) return null;
     final result = await service.addWord(word, settings.destination);
     botToast(
       result == RenshuuAddResult.added
           ? 'Added to Renshuu'
           : 'Already in the Renshuu list or schedule',
     );
-    return true;
+    return result;
   } on RenshuuException catch (error) {
     botToast(error.message, second: 4);
-    return false;
+    return null;
   } on PlatformException {
     botToast('Could not open your saved Renshuu settings.', second: 4);
-    return false;
+    return null;
+  } catch (_) {
+    botToast('Could not add this word to Renshuu.', second: 4);
+    return null;
   } finally {
     _exporting = false;
   }

@@ -45,6 +45,28 @@ body {
     padding: 0 calc(5px * var(--popup-scale));
 }
 
+.popup-scroll-cue {
+    display: none;
+    position: fixed;
+    bottom: calc(7px * var(--popup-scale));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 700;
+    padding: calc(3px * var(--popup-scale)) calc(9px * var(--popup-scale));
+    border: 1px solid var(--text-color-light3);
+    border-radius: 999px;
+    background: var(--background-color-dark1);
+    color: var(--text-color);
+    font-size: calc(11px * var(--popup-scale));
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+html.has-more-below .popup-scroll-cue {
+    display: block;
+}
+
 .entry {
     padding: calc(4px * var(--popup-scale)) 0 calc(5px * var(--popup-scale));
 }
@@ -233,14 +255,39 @@ body {
 .header-buttons {
     display: flex;
     align-items: center;
-    flex-shrink: 0;
-    margin-left: auto;
-    gap: calc(6px * var(--popup-scale));
+    flex-wrap: wrap;
+    margin-top: calc(3px * var(--popup-scale));
+    gap: calc(5px * var(--popup-scale));
 }
 
 .button-slot {
     width: calc(28px * var(--popup-scale));
     height: calc(28px * var(--popup-scale));
+    border: 0;
+    background: transparent;
+    font: inherit;
+}
+
+.button-slot[data-kind="mine"],
+.button-slot[data-kind="renshuu"],
+.button-slot[data-kind="browse"] {
+    width: auto;
+    height: auto;
+    min-height: calc(28px * var(--popup-scale));
+    padding: calc(3px * var(--popup-scale)) calc(7px * var(--popup-scale));
+    border: 1px solid rgba(128, 128, 128, 0.45);
+    border-radius: calc(5px * var(--popup-scale));
+    background: rgba(128, 128, 128, 0.12);
+    color: var(--text-color);
+    font-size: calc(11px * var(--popup-scale));
+    line-height: 1.2;
+    text-align: left;
+}
+
+.button-slot[data-kind="mine"] .slot-icon,
+.button-slot[data-kind="browse"] .slot-icon {
+    width: calc(17px * var(--popup-scale));
+    height: calc(17px * var(--popup-scale));
 }
 
 .audio-source-menu {

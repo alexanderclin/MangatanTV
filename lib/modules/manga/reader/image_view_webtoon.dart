@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_wheel_interceptor.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:mangayomi/modules/manga/reader/utils/reader_motion.dart';
+import 'package:mangayomi/modules/manga/reader/utils/pinch_anchor.dart';
 import 'package:mangayomi/modules/manga/reader/utils/webtoon_scroll_physics.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -143,6 +144,7 @@ class _ImageViewWebtoonState extends ConsumerState<ImageViewWebtoon>
   Offset _offset = Offset.zero;
   Offset _baseOffset = Offset.zero;
   Offset _pinchStartFocalPoint = Offset.zero;
+  double _pinchStartGestureScale = 1;
   Offset _lastGlobalFocalPoint = Offset.zero;
   int _previousPointerCount = 0;
 
@@ -281,6 +283,7 @@ class _ImageViewWebtoonState extends ConsumerState<ImageViewWebtoon>
     _baseScale = _scale;
     _baseOffset = _offset;
     _pinchStartFocalPoint = details.localFocalPoint;
+    _pinchStartGestureScale = 1;
     _lastGlobalFocalPoint = details.focalPoint;
     _previousPointerCount = details.pointerCount;
     if (details.pointerCount > 1) {
@@ -302,6 +305,7 @@ class _ImageViewWebtoonState extends ConsumerState<ImageViewWebtoon>
       _baseScale = _scale;
       _baseOffset = _offset;
       _pinchStartFocalPoint = details.localFocalPoint;
+      _pinchStartGestureScale = details.scale;
       _lastGlobalFocalPoint = details.focalPoint;
       _previousPointerCount = details.pointerCount;
     }
@@ -337,16 +341,21 @@ class _ImageViewWebtoonState extends ConsumerState<ImageViewWebtoon>
         newDy = focalY - (focalY - _baseOffset.dy) * (newScale / _baseScale);
       }
       _quickScaleLastDistance = dist;
-    } else if (details.pointerCount > 1 && details.scale != 1.0) {
-      newScale = (_baseScale * details.scale).clamp(
+    } else if (details.pointerCount > 1) {
+      newScale = (_baseScale * details.scale / _pinchStartGestureScale).clamp(
         widget.zoomOutDisabled ? 1.0 : 0.5,
         5.0,
       );
 
-      final focalX = details.localFocalPoint.dx - screenWidth / 2;
-      final focalY = details.localFocalPoint.dy - screenHeight / 2;
-      newDx = focalX - (focalX - _baseOffset.dx) * (newScale / _baseScale);
-      newDy = focalY - (focalY - _baseOffset.dy) * (newScale / _baseScale);
+      final screenCenter = Offset(screenWidth / 2, screenHeight / 2);
+      final translated = pinchAnchoredTranslation(
+        startFocalPoint: _pinchStartFocalPoint - screenCenter,
+        currentFocalPoint: details.localFocalPoint - screenCenter,
+        startTranslation: _baseOffset,
+        scaleRatio: newScale / _baseScale,
+      );
+      newDx = translated.dx;
+      newDy = translated.dy;
     } else if (details.pointerCount == 1 && !_isQuickScaling) {
       final globalDelta = details.focalPoint - _lastGlobalFocalPoint;
       _lastGlobalFocalPoint = details.focalPoint;

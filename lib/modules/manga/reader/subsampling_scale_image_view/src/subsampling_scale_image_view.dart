@@ -19,6 +19,7 @@ import 'tiling_engine.dart';
 import '../../u_chap_data_preload.dart';
 
 import 'package:mangayomi/utils/error_toast.dart';
+import 'package:mangayomi/modules/manga/reader/utils/pinch_anchor.dart';
 
 import '../../utils/reader_motion.dart';
 
@@ -367,6 +368,8 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
   double _scaleStart = 1.0;
   ui.Offset _vTranslateStart = ui.Offset.zero;
   ui.Offset _focalPointStart = ui.Offset.zero;
+  int _previousPointerCount = 0;
+  double _scaleGestureStart = 1;
   ui.Offset _lastGlobalFocalPoint = ui.Offset.zero;
 
   // Quick scale (1-finger zoom)
@@ -1055,6 +1058,8 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
     _scaleStart = _scale;
     _vTranslateStart = _vTranslate;
     _focalPointStart = details.localFocalPoint;
+    _previousPointerCount = details.pointerCount;
+    _scaleGestureStart = 1;
     _lastGlobalFocalPoint = details.focalPoint;
     _isQuickScaling = false;
     _quickScaleLastDistance = -1;
@@ -1063,6 +1068,15 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
 
   void _handleScaleUpdate(ScaleUpdateDetails details) {
     if (!_isInitialized) return;
+
+    if (details.pointerCount != _previousPointerCount) {
+      _scaleStart = _scale;
+      _vTranslateStart = _vTranslate;
+      _focalPointStart = details.localFocalPoint;
+      _lastGlobalFocalPoint = details.focalPoint;
+      _scaleGestureStart = details.scale;
+      _previousPointerCount = details.pointerCount;
+    }
 
     final ui.Offset currentGlobalFocal = details.focalPoint;
     final ui.Offset globalDelta = currentGlobalFocal - _lastGlobalFocalPoint;
@@ -1073,7 +1087,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
 
     if (widget.zoomEnabled && details.scale != 1.0) {
       _isQuickScaling = false;
-      newScale = _clampScale(_scaleStart * details.scale);
+      newScale = _clampScale(_scaleStart * details.scale / _scaleGestureStart);
     } else if (widget.quickScaleEnabled && _isQuickScaling) {
       final double dy = details.localFocalPoint.dy;
       final double dist = (dy - _focalPointStart.dy).abs() * 2 + 20;
@@ -1124,8 +1138,12 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
       } else if (details.pointerCount > 1) {
         // Multi-finger pinch-to-zoom using standard local focal anchor
         final ui.Offset focalPoint = details.localFocalPoint;
-        final ui.Offset relativeFocal = focalPoint - _vTranslateStart;
-        newTranslate = focalPoint - relativeFocal * (newScale / _scaleStart);
+        newTranslate = pinchAnchoredTranslation(
+          startFocalPoint: _focalPointStart,
+          currentFocalPoint: focalPoint,
+          startTranslation: _vTranslateStart,
+          scaleRatio: newScale / _scaleStart,
+        );
         newTranslate = _clampTranslate(newTranslate, newScale);
       }
     }

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_glossary.dart';
 import 'package:mangayomi/modules/mining/widgets/renshuu_word_export.dart';
+import 'package:mangayomi/services/mining/renshuu_service.dart';
 import 'package:mangayomi/modules/mining/widgets/hoshi_dictionary_popup.dart';
 import 'package:mangayomi/services/hoshidicts/hoshidicts_backend.dart';
 import 'package:mangayomi/services/mining/anki_card_builder.dart';
@@ -417,7 +418,7 @@ class _DictionaryChildPopup {
 
   final int id;
   final _DictionaryPopupRequest request;
-  final Rect rect;
+  Rect rect;
   final controller = HoshiDictionaryPopupController();
 }
 
@@ -433,6 +434,7 @@ class _DictionaryPopupOverlayHost extends StatefulWidget {
 
 class _DictionaryPopupOverlayHostState
     extends State<_DictionaryPopupOverlayHost> {
+  static const _dragHandleHeight = 36.0;
   static final _warmRequest = _DictionaryPopupRequest(
     text: '',
     miningContext: Future<MiningContext?>.value(null),
@@ -619,11 +621,15 @@ class _DictionaryPopupOverlayHostState
     _clearPendingOutsideDismissal();
     final generation = ++_presentationGeneration;
     _completeDismissal();
-    final popupRect = dictionaryPopupRect(
+    final popupRect = dictionaryPopupClampedRect(
+      dictionaryPopupRect(
+        screen: screen,
+        anchor: anchor,
+        preferredSize: Size(_preferences.width, _preferences.height),
+        placement: placement,
+      ),
       screen: screen,
-      anchor: anchor,
-      preferredSize: Size(_preferences.width, _preferences.height),
-      placement: placement,
+      padding: MediaQuery.paddingOf(context),
     );
     final completer = Completer<void>();
     _rememberFocusBeforePopup();
@@ -735,10 +741,14 @@ class _DictionaryPopupOverlayHostState
       localSelectionRect: selection.rect,
     );
     final screen = MediaQuery.sizeOf(context);
-    final rect = dictionaryPopupRect(
+    final rect = dictionaryPopupClampedRect(
+      dictionaryPopupRect(
+        screen: screen,
+        anchor: anchor,
+        preferredSize: Size(_preferences.width, _preferences.height),
+      ),
       screen: screen,
-      anchor: anchor,
-      preferredSize: Size(_preferences.width, _preferences.height),
+      padding: MediaQuery.paddingOf(context),
     );
     final child = _DictionaryChildPopup(
       id: ++_nextChildId,
@@ -779,6 +789,60 @@ class _DictionaryPopupOverlayHostState
     }
     setState(() => _children.removeRange(index, _children.length));
   }
+
+  void _dragPopup(DragUpdateDetails details, {int? childIndex}) {
+    if (!_visible) return;
+    final rect = childIndex == null ? _popupBounds : _children[childIndex].rect;
+    final next = dictionaryPopupClampedRect(
+      rect.shift(details.delta),
+      screen: MediaQuery.sizeOf(context),
+      padding: MediaQuery.paddingOf(context),
+    );
+    setState(() {
+      if (childIndex == null) {
+        _left = next.left;
+        _top = next.top;
+        _width = next.width;
+        _height = next.height;
+      } else {
+        _children[childIndex].rect = next;
+      }
+    });
+    if (childIndex == null) _dictionaryPopupBounds.value = next;
+  }
+
+  Widget _dragHandle(ThemeData theme, {int? childIndex}) => Semantics(
+    label: 'Drag dictionary popup',
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanUpdate: (details) => _dragPopup(details, childIndex: childIndex),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.move,
+        child: SizedBox(
+          height: _dragHandleHeight,
+          child: Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.drag_indicator,
+                  size: 17,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  'Drag',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -833,29 +897,42 @@ class _DictionaryPopupOverlayHostState
                     borderRadius: BorderRadius.circular(
                       _preferences.eInkMode ? 0 : 8,
                     ),
-                    color: popupTheme.colorScheme.surface,
-                    child: _dictionaryPopupRenderer(
-                      controller: _rootController,
-                      text: request.text,
-                      profile: request.profile,
-                      miningContext: request.miningContext,
-                      initialResults: request.initialResults,
-                      preferences: _preferences,
-                      onMatchChanged: (count) {
-                        if (_visible &&
-                            presentationGeneration == _presentationGeneration &&
-                            identical(request, _request)) {
-                          request.onMatchChanged?.call(count);
-                        }
-                      },
-                      onDismiss: () =>
-                          dismiss(expectedGeneration: presentationGeneration),
-                      onTextSelected: (selection) => _openChild(
-                        parentIndex: -1,
-                        parentRect: _popupBounds,
-                        selection: selection,
-                      ),
-                      onTapOutside: () => _closeChildrenAfter(-1),
+                    color: popupTheme.colorScheme.surface.withValues(
+                      alpha: _preferences.opacity,
+                    ),
+                    child: Column(
+                      children: [
+                        _dragHandle(popupTheme),
+                        Expanded(
+                          child: _dictionaryPopupRenderer(
+                            controller: _rootController,
+                            text: request.text,
+                            profile: request.profile,
+                            miningContext: request.miningContext,
+                            initialResults: request.initialResults,
+                            preferences: _preferences,
+                            onMatchChanged: (count) {
+                              if (_visible &&
+                                  presentationGeneration ==
+                                      _presentationGeneration &&
+                                  identical(request, _request)) {
+                                request.onMatchChanged?.call(count);
+                              }
+                            },
+                            onDismiss: () => dismiss(
+                              expectedGeneration: presentationGeneration,
+                            ),
+                            onTextSelected: (selection) => _openChild(
+                              parentIndex: -1,
+                              parentRect: _popupBounds.shift(
+                                const Offset(0, _dragHandleHeight),
+                              ),
+                              selection: selection,
+                            ),
+                            onTapOutside: () => _closeChildrenAfter(-1),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -885,22 +962,33 @@ class _DictionaryPopupOverlayHostState
                   borderRadius: BorderRadius.circular(
                     _preferences.eInkMode ? 0 : 8,
                   ),
-                  color: popupTheme.colorScheme.surface,
-                  child: _dictionaryPopupRenderer(
-                    controller: indexed.$2.controller,
-                    text: indexed.$2.request.text,
-                    profile: indexed.$2.request.profile,
-                    miningContext: indexed.$2.request.miningContext,
-                    initialResults: indexed.$2.request.initialResults,
-                    preferences: _preferences,
-                    onMatchChanged: (_) {},
-                    onDismiss: () => _dismissChild(indexed.$1),
-                    onTextSelected: (selection) => _openChild(
-                      parentIndex: indexed.$1,
-                      parentRect: indexed.$2.rect,
-                      selection: selection,
-                    ),
-                    onTapOutside: () => _closeChildrenAfter(indexed.$1),
+                  color: popupTheme.colorScheme.surface.withValues(
+                    alpha: _preferences.opacity,
+                  ),
+                  child: Column(
+                    children: [
+                      _dragHandle(popupTheme, childIndex: indexed.$1),
+                      Expanded(
+                        child: _dictionaryPopupRenderer(
+                          controller: indexed.$2.controller,
+                          text: indexed.$2.request.text,
+                          profile: indexed.$2.request.profile,
+                          miningContext: indexed.$2.request.miningContext,
+                          initialResults: indexed.$2.request.initialResults,
+                          preferences: _preferences,
+                          onMatchChanged: (_) {},
+                          onDismiss: () => _dismissChild(indexed.$1),
+                          onTextSelected: (selection) => _openChild(
+                            parentIndex: indexed.$1,
+                            parentRect: indexed.$2.rect.shift(
+                              const Offset(0, _dragHandleHeight),
+                            ),
+                            selection: selection,
+                          ),
+                          onTapOutside: () => _closeChildrenAfter(indexed.$1),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1053,7 +1141,9 @@ class DictionaryLookupPopup extends StatelessWidget {
         elevation: preferences.eInkMode ? 0 : 12,
         clipBehavior: Clip.antiAlias,
         borderRadius: BorderRadius.circular(preferences.eInkMode ? 0 : 8),
-        color: popupTheme.colorScheme.surface,
+        color: popupTheme.colorScheme.surface.withValues(
+          alpha: preferences.opacity,
+        ),
         child: _dictionaryPopupRenderer(
           text: text,
           miningContext: miningContext,
@@ -1101,6 +1191,42 @@ bool dictionaryPopupCanDismissGeneration({
   required int? expectedGeneration,
   required int currentGeneration,
 }) => expectedGeneration == null || expectedGeneration == currentGeneration;
+
+@visibleForTesting
+Rect dictionaryPopupClampedRect(
+  Rect rect, {
+  required Size screen,
+  EdgeInsets padding = EdgeInsets.zero,
+}) {
+  const margin = 12.0;
+  final width = math.min(
+    rect.width,
+    math.max(0.0, screen.width - padding.horizontal - margin * 2),
+  );
+  final height = math.min(
+    rect.height,
+    math.max(0.0, screen.height - padding.vertical - margin * 2),
+  );
+  final left = (padding.left + margin).clamp(
+    0.0,
+    math.max(0.0, screen.width - width),
+  );
+  final top = (padding.top + margin).clamp(
+    0.0,
+    math.max(0.0, screen.height - height),
+  );
+  final right = math.max(left, screen.width - padding.right - margin - width);
+  final bottom = math.max(
+    top,
+    screen.height - padding.bottom - margin - height,
+  );
+  return Rect.fromLTWH(
+    rect.left.clamp(left, right).toDouble(),
+    rect.top.clamp(top, bottom).toDouble(),
+    width,
+    height,
+  );
+}
 
 @visibleForTesting
 Rect dictionaryPopupRect({
@@ -1511,31 +1637,33 @@ class _LookupResultTile extends StatelessWidget {
                   onPressed: onPlayAudio,
                   icon: const Icon(Icons.volume_up_outlined),
                 ),
-              if (showAnkiButton)
-                IconButton(
-                  tooltip: cancellable ? 'Cancel preparation' : 'Add to Anki',
+            ],
+          ),
+          Wrap(
+            spacing: 5,
+            runSpacing: 5,
+            children: [
+              if (showAnkiButton && profile.anki.ankiEnabled)
+                OutlinedButton.icon(
                   onPressed: exporting
                       ? (cancellable ? onCancel : null)
                       : onExport,
-                  visualDensity: VisualDensity.compact,
-                  icon: cancellable
-                      ? const Icon(Icons.close, size: 20)
-                      : exporting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.note_add_outlined, size: 20),
+                  icon: Icon(
+                    cancellable ? Icons.close : Icons.note_add_outlined,
+                    size: 18,
+                  ),
+                  label: Text(
+                    cancellable
+                        ? 'Cancel preparation'
+                        : exporting
+                        ? 'Adding to Anki…'
+                        : 'Add to Anki',
+                  ),
                 ),
-              IconButton(
-                tooltip: 'Add to Renshuu',
-                onPressed: () => exportWordToRenshuu(
-                  context,
-                  expression: result.term.expression,
-                  reading: result.term.reading,
-                ),
-                icon: const Icon(Icons.playlist_add),
+              _RenshuuExportButton(
+                key: ValueKey((term.expression, term.reading)),
+                expression: term.expression,
+                reading: term.reading,
               ),
             ],
           ),
@@ -1586,6 +1714,57 @@ class _LookupResultTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _RenshuuExportButton extends StatefulWidget {
+  const _RenshuuExportButton({
+    super.key,
+    required this.expression,
+    required this.reading,
+  });
+
+  final String expression;
+  final String reading;
+
+  @override
+  State<_RenshuuExportButton> createState() => _RenshuuExportButtonState();
+}
+
+class _RenshuuExportButtonState extends State<_RenshuuExportButton> {
+  bool _exporting = false;
+  RenshuuAddResult? _result;
+
+  Future<void> _export() async {
+    setState(() {
+      _exporting = true;
+      _result = null;
+    });
+    final result = await exportWordToRenshuu(
+      context,
+      expression: widget.expression,
+      reading: widget.reading,
+    );
+    if (!mounted) return;
+    setState(() {
+      _exporting = false;
+      _result = result;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: _exporting ? null : _export,
+    icon: const Icon(Icons.playlist_add, size: 18),
+    label: Text(
+      _exporting
+          ? 'Adding to Renshuu…'
+          : switch (_result) {
+              RenshuuAddResult.added => 'Added to Renshuu',
+              RenshuuAddResult.alreadyPresent => 'Already in Renshuu',
+              null => 'Add to Renshuu',
+            },
+    ),
+  );
 }
 
 class _DictionaryGlossaryGroup extends StatefulWidget {

@@ -236,6 +236,7 @@ class DictionaryPopupPreferences {
   const DictionaryPopupPreferences({
     required this.width,
     required this.height,
+    this.opacity = 1,
     required this.fontSize,
     required this.theme,
     required this.eInkMode,
@@ -249,6 +250,7 @@ class DictionaryPopupPreferences {
 
   final double width;
   final double height;
+  final double opacity;
   final double fontSize;
   final DictionaryThemePreference theme;
   final bool eInkMode;
@@ -265,6 +267,7 @@ class DictionaryPopupPreferences {
       other is DictionaryPopupPreferences &&
           width == other.width &&
           height == other.height &&
+          opacity == other.opacity &&
           fontSize == other.fontSize &&
           theme == other.theme &&
           eInkMode == other.eInkMode &&
@@ -279,6 +282,7 @@ class DictionaryPopupPreferences {
   int get hashCode => Object.hash(
     width,
     height,
+    opacity,
     fontSize,
     theme,
     eInkMode,
@@ -293,6 +297,7 @@ class DictionaryPopupPreferences {
   DictionaryPopupPreferences copyWith({
     double? width,
     double? height,
+    double? opacity,
     double? fontSize,
     DictionaryThemePreference? theme,
     bool? eInkMode,
@@ -306,6 +311,7 @@ class DictionaryPopupPreferences {
     return DictionaryPopupPreferences(
       width: width ?? this.width,
       height: height ?? this.height,
+      opacity: opacity ?? this.opacity,
       fontSize: fontSize ?? this.fontSize,
       theme: theme ?? this.theme,
       eInkMode: eInkMode ?? this.eInkMode,
@@ -444,6 +450,7 @@ class MiningPreferences {
       'dictionary_auto_update_interval_hours';
   static const _dictionaryLastUpdateCheck = 'dictionary_last_update_check';
   static const _dictionaryPopupHeight = 'dictionary_popup_height';
+  static const _dictionaryPopupOpacity = 'dictionary_popup_opacity';
   static const _dictionaryFontSize = 'dictionary_font_size';
   static const _dictionaryTheme = 'dictionary_theme';
   static const _dictionaryEInk = 'dictionary_eink';
@@ -1403,6 +1410,11 @@ class MiningPreferences {
           ((reader?.get(_dictionaryPopupHeight, defaultValue: 360) as num?) ??
                   360)
               .toDouble(),
+      opacity:
+          ((reader?.get(_dictionaryPopupOpacity, defaultValue: 1.0) as num?) ??
+                  1.0)
+              .toDouble()
+              .clamp(0.65, 1.0),
       fontSize:
           ((reader?.get(_dictionaryFontSize, defaultValue: 14) as num?) ?? 14)
               .toDouble(),
@@ -1435,6 +1447,12 @@ class MiningPreferences {
 
   static Future<void> setDictionaryPopupHeight(double value) async =>
       (await _boxOrNull())?.put(_dictionaryPopupHeight, value.clamp(240, 720));
+
+  static Future<void> setDictionaryPopupOpacity(double value) async =>
+      (await _boxOrNull())?.put(
+        _dictionaryPopupOpacity,
+        value.clamp(0.65, 1.0),
+      );
 
   static Future<void> setDictionaryFontSize(double value) async =>
       (await _boxOrNull())?.put(_dictionaryFontSize, value.clamp(11, 24));

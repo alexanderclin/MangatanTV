@@ -27,9 +27,47 @@ void main() {
 
     expect(preferences, preferences.copyWith());
     expect(preferences, isNot(preferences.copyWith(fontSize: 15)));
+    expect(preferences.opacity, 1);
+    expect(preferences, isNot(preferences.copyWith(opacity: 0.75)));
   });
 
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('transparent popup fades surfaces without fading text or actions', () {
+    const preferences = DictionaryPopupPreferences(
+      width: 430,
+      height: 360,
+      opacity: 0.65,
+      fontSize: 14,
+      theme: DictionaryThemePreference.dark,
+      eInkMode: false,
+      paginatedScrolling: false,
+      customCss: '',
+      showFrequencyHarmonic: false,
+      showFrequencyAverage: false,
+      showPitchNumber: true,
+      showPitchText: true,
+    );
+    final html = buildHoshiPopupHtml(
+      popupCss: '',
+      popupJs: '',
+      selectionJs: '',
+      audioPreferences: AnkiAudioPreferences.defaults,
+      allowDuplicates: false,
+      preferences: preferences,
+      theme: ThemeData.dark(),
+      dark: true,
+      showAnkiButton: false,
+    );
+
+    expect(html, contains('Scroll for more ↓'));
+    expect(html, contains('window.ankiEnabled = false;'));
+    expect(
+      html,
+      contains(RegExp(r'--background-color-dark1: rgba\([^;]+, 0\.000\);')),
+    );
+    expect(html, contains('--text-color: #'));
+  });
 
   test('converts lookup results to Hoshi popup entry schema', () {
     final result = HoshiLookupResult(
@@ -534,7 +572,8 @@ void main() {
     expect(popup, contains('await refreshAnkiState();'));
     expect(popup, contains("browseSlot.dataset.noteIds = ids.join(' ');"));
     expect(popup, contains('browseSlot.hidden = ids.length === 0;'));
-    expect(popup, contains("? 'Add duplicate card' : 'Add card'"));
+    expect(popup, contains('Already in Anki · Add again'));
+    expect(popup, contains('Add to Renshuu'));
     expect(popup, contains('allowDuplicate,'));
     expect(
       css,

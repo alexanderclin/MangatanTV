@@ -87,6 +87,7 @@ class HoshiDictionaryPopup extends StatefulWidget {
     this.initialResults,
     this.controller,
     required this.preferences,
+    this.showAnkiButton = true,
     required this.onMatchChanged,
     required this.onDismiss,
     this.onLoadingChanged,
@@ -102,6 +103,7 @@ class HoshiDictionaryPopup extends StatefulWidget {
   final Future<List<HoshiLookupResult>>? initialResults;
   final HoshiDictionaryPopupController? controller;
   final DictionaryPopupPreferences preferences;
+  final bool showAnkiButton;
   final ValueChanged<int> onMatchChanged;
   final VoidCallback onDismiss;
   final ValueChanged<bool>? onLoadingChanged;
@@ -163,7 +165,8 @@ class _HoshiDictionaryPopupState extends State<HoshiDictionaryPopup> {
     final profileChanged =
         _profileRevision(oldWidget.profile) != _profileRevision(widget.profile);
     final preferencesChanged = oldWidget.preferences != widget.preferences;
-    if (profileChanged || preferencesChanged) {
+    final actionsChanged = oldWidget.showAnkiButton != widget.showAnkiButton;
+    if (profileChanged || preferencesChanged || actionsChanged) {
       _shellFuture = null;
       _webReady = false;
       _controller = null;
@@ -255,6 +258,7 @@ class _HoshiDictionaryPopupState extends State<HoshiDictionaryPopup> {
         allowDuplicates: profile.duplicateAction == 'allow',
         profile: profile,
         preferences: widget.preferences,
+        showAnkiButton: widget.showAnkiButton,
         theme: theme,
         dark: dark,
       ),
@@ -759,14 +763,15 @@ class _HoshiDictionaryPopupState extends State<HoshiDictionaryPopup> {
     );
     controller.addJavaScriptHandler(
       handlerName: 'exportRenshuu',
-      callback: (arguments) {
-        if (!mounted) return false;
+      callback: (arguments) async {
+        if (!mounted) return null;
         final entry = _argumentMap(arguments);
-        return exportWordToRenshuu(
+        final result = await exportWordToRenshuu(
           context,
           expression: entry['expression']?.toString() ?? '',
           reading: entry['reading']?.toString() ?? '',
         );
+        return result?.name;
       },
     );
     controller.addJavaScriptHandler(
@@ -1188,6 +1193,7 @@ String buildHoshiPopupHtml({
     name: 'Default',
   ),
   required DictionaryPopupPreferences preferences,
+  bool showAnkiButton = true,
   required ThemeData theme,
   required bool dark,
 }) {
@@ -1198,18 +1204,28 @@ String buildHoshiPopupHtml({
       .convert(profile.languageCode);
   final languageAttribute = language.isEmpty ? '' : ' lang="$language"';
   final scheme = theme.colorScheme;
-  final background = _cssColor(
-    preferences.theme == DictionaryThemePreference.black
-        ? Colors.black
-        : scheme.surface,
-  );
   final elevatedBase = preferences.theme == DictionaryThemePreference.black
       ? const Color(0xff151515)
       : Color.alphaBlend(
           scheme.surfaceContainerHighest.withValues(alpha: dark ? 0.42 : 0.28),
           scheme.surface,
         );
-  final elevated = _cssColor(elevatedBase);
+  // The Flutter surface supplies the popup's opacity. Let elevated WebView
+  // surfaces fade toward transparent as well, without fading their text.
+  final elevatedFraction = ((preferences.opacity - 0.65) / 0.35).clamp(
+    0.0,
+    1.0,
+  );
+  final elevated = _cssColorWithAlpha(
+    elevatedBase,
+    elevatedFraction * elevatedFraction,
+  );
+  final background = _cssColorWithAlpha(
+    preferences.theme == DictionaryThemePreference.black
+        ? Colors.black
+        : scheme.surface,
+    elevatedFraction * elevatedFraction,
+  );
   final text = _cssColor(
     preferences.theme == DictionaryThemePreference.black
         ? Colors.white
@@ -1299,7 +1315,7 @@ String buildHoshiPopupHtml({
 	      color: var(--text-color-light2);
 	      font-size: calc(14px * var(--popup-scale));
 	    }
-		    .button-slot { cursor: pointer; display: grid; place-items: center; color: var(--text-color-light2); }
+		    .button-slot { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: calc(4px * var(--popup-scale)); color: var(--text-color-light2); }
 		    .button-slot[hidden] { display: none; }
 		    .button-slot::before { content: none; }
 		    .button-slot[data-state="loading"] .slot-icon,
@@ -1355,6 +1371,7 @@ String buildHoshiPopupHtml({
 	    window.audioPlaybackMode = 'interrupt';
 	    window.needsAudio = ${audioSources.isNotEmpty};
     window.allowDupes = $allowDuplicates;
+    window.ankiEnabled = ${showAnkiButton && profile.anki.ankiEnabled};
     window.useAnkiConnect = true;
     window.enableBackgroundDuplicateChecks = false;
     window.embedMedia = false;
@@ -1392,6 +1409,7 @@ String buildHoshiPopupHtml({
 </head>
 <body>
   <div id="entries-container"></div>
+  <div class="popup-scroll-cue" aria-hidden="true">Scroll for more ↓</div>
   <div class="overlay"><div class="overlay-close" onclick="closeOverlay()">×</div><div class="overlay-content"></div></div>
 </body>
 </html>''';
@@ -1415,6 +1433,12 @@ bool _isDarkPopup(
 String _cssColor(Color color) {
   final rgb = color.toARGB32() & 0x00ffffff;
   return '#${rgb.toRadixString(16).padLeft(6, '0')}';
+}
+
+String _cssColorWithAlpha(Color color, double opacity) {
+  final rgb = color.toARGB32();
+  return 'rgba(${(rgb >> 16) & 0xff}, ${(rgb >> 8) & 0xff}, '
+      '${rgb & 0xff}, ${opacity.toStringAsFixed(3)})';
 }
 
 String _mediaMimeType(String path) =>

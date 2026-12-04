@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:mangayomi/modules/reader_common/missing_chapters_warning.dart';
+import 'package:mangayomi/modules/dictionary/dictionary_lookup_screen.dart';
 import 'package:mangayomi/modules/reader_common/key_bindings.dart';
 import 'package:mangayomi/services/download_manager/delete_after_reading.dart';
 import 'package:mangayomi/modules/manga/reader/utils/download_ahead.dart';
@@ -893,6 +894,17 @@ class _MangaChapterPageGalleryState
                   showChapterList: false,
                   onOcrPressed: ReaderOcrState.handleOcrButton,
                   onStatsPressed: showStatsSheet,
+                  onDictionarySearchPressed: () {
+                    ReaderOcrState.dismissActiveLookup();
+                    unawaited(
+                      showDialog<void>(
+                        context: context,
+                        builder: (_) => const Dialog.fullscreen(
+                          child: DictionaryLookupScreen(inReader: true),
+                        ),
+                      ),
+                    );
+                  },
                   onBackPressed: () => Navigator.pop(context),
                   onBookmarkPressed: () {
                     _readerController.setChapterBookmarked();

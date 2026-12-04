@@ -467,14 +467,16 @@ class _MobileControllerWidgetState
           _subtitleOverlayKey.currentContext?.findRenderObject() as RenderBox?;
       final seekBar =
           _seekBarKey.currentContext?.findRenderObject() as RenderBox?;
-      if (overlay == null || seekBar == null) return;
-      final seekBarTop = overlay
-          .globalToLocal(seekBar.localToGlobal(Offset.zero))
-          .dy;
-      final inset = subtitleBottomInsetForSeekBar(
-        playerHeight: overlay.size.height,
-        seekBarTop: seekBarTop,
-      );
+      if (overlay == null) return;
+      if (seekBar == null && mount) return;
+      final inset = !mount || seekBar == null
+          ? 24.0
+          : subtitleBottomInsetForSeekBar(
+              playerHeight: overlay.size.height,
+              seekBarTop: overlay
+                  .globalToLocal(seekBar.localToGlobal(Offset.zero))
+                  .dy,
+            );
       if ((inset - _subtitleBottomInset).abs() > 0.5) {
         setState(() => _subtitleBottomInset = inset);
       }
@@ -581,6 +583,7 @@ class _MobileControllerWidgetState
                   setState(() {
                     if (!visible) {
                       mount = false;
+                      _subtitleBottomInset = 24;
                     }
                   });
                 },

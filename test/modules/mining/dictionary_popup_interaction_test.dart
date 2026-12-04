@@ -358,6 +358,35 @@ void main() {
       expect(rect, const Rect.fromLTWH(290, 388, 320, 240));
     });
 
+    test('dragged popup stays inside safe screen margins', () {
+      const screen = Size(400, 800);
+      const padding = EdgeInsets.fromLTRB(0, 60, 0, 34);
+      expect(
+        dictionaryPopupClampedRect(
+          const Rect.fromLTWH(-100, -100, 300, 250),
+          screen: screen,
+          padding: padding,
+        ),
+        const Rect.fromLTWH(12, 72, 300, 250),
+      );
+      expect(
+        dictionaryPopupClampedRect(
+          const Rect.fromLTWH(500, 900, 300, 250),
+          screen: screen,
+          padding: padding,
+        ),
+        const Rect.fromLTWH(88, 504, 300, 250),
+      );
+      expect(
+        dictionaryPopupClampedRect(
+          const Rect.fromLTWH(0, 0, 500, 800),
+          screen: screen,
+          padding: padding,
+        ),
+        const Rect.fromLTWH(12, 72, 376, 682),
+      );
+    });
+
     test('shrinks horizontal popup instead of covering the selected word', () {
       final rect = dictionaryPopupRect(
         screen: const Size(600, 400),

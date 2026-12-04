@@ -1692,6 +1692,22 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                     MiningPreferences.setDictionaryPopupHeight(value);
                   },
                 ),
+                _SliderSetting(
+                  title: 'Popup background opacity',
+                  value: _popupPreferences.opacity,
+                  min: 0.65,
+                  max: 1,
+                  divisions: 7,
+                  label: '${(_popupPreferences.opacity * 100).round()}%',
+                  onChanged: (value) {
+                    setState(() {
+                      _popupPreferences = _popupPreferences.copyWith(
+                        opacity: value,
+                      );
+                    });
+                    MiningPreferences.setDictionaryPopupOpacity(value);
+                  },
+                ),
                 const Divider(height: 24),
                 const _SectionHeader('Typography'),
                 _SliderSetting(

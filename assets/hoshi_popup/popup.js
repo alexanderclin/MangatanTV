@@ -1561,24 +1561,37 @@ function reportButtonRects() {
 }
 
 function createButtonSlot(kind, entryIndex, enabled = true) {
-    const slot = el(kind === 'renshuu' ? 'button' : 'span', {
+    const slot = el('button', {
         className: 'button-slot',
+        type: 'button',
         'data-kind': kind,
         'data-entry-index': entryIndex,
         'data-enabled': String(enabled)
     });
+    slot.disabled = !enabled;
     if (kind === 'audio') {
         slot.appendChild(createAudioIcon());
+        slot.setAttribute('aria-label', 'Play word audio');
+        slot.title = 'Play word audio';
     } else if (kind === 'mine') {
         slot.appendChild(createPlusIcon());
         slot.appendChild(createDuplicateIcon());
+        slot.appendChild(el('span', {className: 'slot-label', textContent: 'Add to Anki'}));
     } else if (kind === 'browse') {
         slot.appendChild(createBrowseIcon());
+        slot.appendChild(el('span', {className: 'slot-label', textContent: 'View in Anki'}));
     } else if (kind === 'renshuu') {
-        slot.textContent = 'R';
-        slot.setAttribute('aria-label', 'Add to Renshuu');
+        slot.appendChild(el('span', {className: 'slot-label', textContent: 'Add to Renshuu'}));
     }
     return slot;
+}
+
+function setButtonLabel(slot, label) {
+    if (!slot) return;
+    const text = slot.querySelector('.slot-label');
+    if (text) text.textContent = label;
+    slot.title = label;
+    slot.setAttribute('aria-label', label);
 }
 
 function getButtonSlot(kind, entryIndex) {
@@ -1588,7 +1601,10 @@ function getButtonSlot(kind, entryIndex) {
 function updateButtonSlot(slot, changes) {
     if (!slot || !slot.isConnected) { return; }
     if ('state' in changes) { slot.dataset.state = changes.state; }
-    if ('enabled' in changes) { slot.dataset.enabled = String(changes.enabled); }
+    if ('enabled' in changes) {
+        slot.dataset.enabled = String(changes.enabled);
+        slot.disabled = !changes.enabled;
+    }
     requestAnimationFrame(reportButtonRects);
 }
 
@@ -1609,7 +1625,7 @@ async function refreshEntryAnkiState(entryIndex, expression) {
         state: isDuplicate ? 'duplicate' : 'default',
         enabled: true
     });
-    mineSlot.title = isDuplicate ? 'Add duplicate card' : 'Add card';
+    setButtonLabel(mineSlot, isDuplicate ? 'Already in Anki · Add again' : 'Add to Anki');
     browseSlot.dataset.noteIds = ids.join(' ');
     browseSlot.hidden = ids.length === 0;
     updateButtonSlot(browseSlot, {
@@ -1653,6 +1669,7 @@ async function mineEntryAtIndex(entryIndex) {
     
     const selectedText = rememberPopupTextSelection() || lastSelection;
     updateButtonSlot(mineSlot, { enabled: false });
+    setButtonLabel(mineSlot, 'Adding to Anki…');
     
     const allowDuplicate = mineSlot.dataset.state === 'duplicate';
     const wasAdded = await mineEntry(expression, reading, frequencies, pitches, rules, matched, entryIndex, selectedText, allowDuplicate);
@@ -1662,6 +1679,7 @@ async function mineEntryAtIndex(entryIndex) {
     if (wasAdded) {
         await refreshAnkiState();
     } else {
+        setButtonLabel(mineSlot, 'Anki export failed');
         setTimeout(refreshAnkiState, 1000);
     }
 }
@@ -1671,13 +1689,19 @@ async function exportRenshuuAtIndex(entryIndex) {
     if (!entry) return;
     const slot = getButtonSlot('renshuu', entryIndex);
     updateButtonSlot(slot, {enabled: false});
+    setButtonLabel(slot, 'Adding to Renshuu…');
     try {
-        await webkit.messageHandlers.exportRenshuu.postMessage({
+        const result = await webkit.messageHandlers.exportRenshuu.postMessage({
             expression: entry.expression,
             reading: entry.reading
         });
+        setButtonLabel(slot, result === 'added' ? 'Added to Renshuu' :
+            result === 'alreadyPresent' ? 'Already in Renshuu' : 'Add to Renshuu');
+    } catch (_) {
+        setButtonLabel(slot, 'Renshuu export failed');
     } finally {
         updateButtonSlot(slot, {enabled: true});
+        setTimeout(() => setButtonLabel(slot, 'Add to Renshuu'), 1800);
     }
 }
 
@@ -1716,26 +1740,27 @@ function createEntryHeader(entry, idx) {
     }
     
     const buttonsContainer = el('div', { className: 'header-buttons' });
-    const mineSlot = createButtonSlot('mine', idx, false);
-    mineSlot.title = 'Add card';
-    buttonsContainer.appendChild(mineSlot);
-    const renshuuSlot = createButtonSlot('renshuu', idx);
-    renshuuSlot.title = 'Add to Renshuu';
-    buttonsContainer.appendChild(renshuuSlot);
-    const browseSlot = createButtonSlot('browse', idx, false);
-    browseSlot.hidden = true;
-    browseSlot.title = 'View existing card(s) in Anki';
-    buttonsContainer.appendChild(browseSlot);
-    refreshEntryAnkiState(idx, expression);
-
     if (window.audioSources?.length) {
-        buttonsContainer.appendChild(createButtonSlot('audio', idx));
+        header.appendChild(createButtonSlot('audio', idx));
     }
-    
-    header.appendChild(buttonsContainer);
+    if (window.ankiEnabled) {
+        const mineSlot = createButtonSlot('mine', idx, false);
+        setButtonLabel(mineSlot, 'Add to Anki');
+        buttonsContainer.appendChild(mineSlot);
+        const browseSlot = createButtonSlot('browse', idx, false);
+        browseSlot.hidden = true;
+        setButtonLabel(browseSlot, 'View in Anki');
+        buttonsContainer.appendChild(browseSlot);
+        refreshEntryAnkiState(idx, expression);
+    }
+    const renshuuSlot = createButtonSlot('renshuu', idx);
+    setButtonLabel(renshuuSlot, 'Add to Renshuu');
+    buttonsContainer.appendChild(renshuuSlot);
+    const heading = el('div', {className: 'entry-heading'});
+    heading.appendChild(header);
+    heading.appendChild(buttonsContainer);
     requestAnimationFrame(reportButtonRects);
-    
-    return header;
+    return heading;
 }
 
 function createKanjiTags(tags, dictionary) {
@@ -2282,6 +2307,30 @@ window.renderPopup = function() {
 };
 
 document.addEventListener('selectionchange', rememberPopupTextSelection);
+
+function updatePopupScrollCue() {
+    const scrollingElement = document.scrollingElement;
+    if (!scrollingElement) return;
+    const remaining = scrollingElement.scrollHeight - scrollingElement.clientHeight - scrollingElement.scrollTop;
+    document.documentElement.classList.toggle('has-more-below', remaining > 16);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const entries = document.getElementById('entries-container');
+    if (entries) {
+        new MutationObserver(updatePopupScrollCue).observe(entries, {
+            childList: true,
+            subtree: true,
+            attributes: true
+        });
+        if (window.ResizeObserver) {
+            new ResizeObserver(updatePopupScrollCue).observe(entries);
+        }
+    }
+    updatePopupScrollCue();
+});
+document.addEventListener('scroll', updatePopupScrollCue, {passive: true});
+window.addEventListener('resize', updatePopupScrollCue);
 
 // The embedded WebView owns keyboard focus while the popup is open, so handle
 // paging here and bridge dismissal instead of relying on Flutter's focus tree.
