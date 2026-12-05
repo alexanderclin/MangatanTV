@@ -351,6 +351,12 @@ abstract class AppLocalizations {
   /// **'Badges'**
   String get badges;
 
+  /// No description provided for @badges_continue.
+  ///
+  /// In en, this message translates to:
+  /// **'Badges (continue)'**
+  String get badges_continue;
+
   /// No description provided for @downloaded_chapters.
   ///
   /// In en, this message translates to:

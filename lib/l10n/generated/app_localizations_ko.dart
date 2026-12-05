@@ -133,6 +133,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get badges => '배지';
 
   @override
+  String get badges_continue => 'Badges (continue)';
+
+  @override
   String get downloaded_chapters => '다운로드한 화';
 
   @override

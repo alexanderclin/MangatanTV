@@ -134,6 +134,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get badges => 'نشان‌ها';
 
   @override
+  String get badges_continue => 'Badges (continue)';
+
+  @override
   String get downloaded_chapters => 'فصل‌های دانلودشده';
 
   @override

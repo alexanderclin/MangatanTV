@@ -135,6 +135,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get badges => 'Badges';
 
   @override
+  String get badges_continue => 'Badges (continue)';
+
+  @override
   String get downloaded_chapters => 'Downloaded chapters';
 
   @override

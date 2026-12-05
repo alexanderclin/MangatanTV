@@ -133,6 +133,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get badges => '徽章';
 
   @override
+  String get badges_continue => 'Badges (continue)';
+
+  @override
   String get downloaded_chapters => '已下载章节';
 
   @override

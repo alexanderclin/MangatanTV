@@ -135,6 +135,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get badges => 'Abzeichen';
 
   @override
+  String get badges_continue => 'Badges (continue)';
+
+  @override
   String get downloaded_chapters => 'Heruntergeladene Kapitel';
 
   @override

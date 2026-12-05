@@ -134,6 +134,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get badges => 'Rozetler';
 
   @override
+  String get badges_continue => 'Badges (continue)';
+
+  @override
   String get downloaded_chapters => 'İndirilen bölümler';
 
   @override

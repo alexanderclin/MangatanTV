@@ -393,6 +393,10 @@ class Settings {
   /// Whether a library opens on a row of the series in progress. Null, for a
   /// library saved before the option existed, means on.
   bool? showContinueShelf;
+  bool? mangaContinueShowLanguage;
+  bool? mangaContinueShowSource;
+  bool? novelContinueShowLanguage;
+  bool? novelContinueShowSource;
 
   /// Whether a library lists the filters that are on as chips above its
   /// grid. Null, for a library saved before the option existed, means on.
@@ -747,6 +751,10 @@ class Settings {
     this.tintSurfacesWithPalette = false,
     this.groupNavDestinations = true,
     this.showContinueShelf = true,
+    this.mangaContinueShowLanguage = false,
+    this.mangaContinueShowSource = false,
+    this.novelContinueShowLanguage = false,
+    this.novelContinueShowSource = false,
     this.showActiveFilterChips = true,
     this.playerGestureHintSeen = false,
     this.chapterNumberDisplayMangaIds = const [],
@@ -1143,6 +1151,10 @@ class Settings {
     tintSurfacesWithPalette = json['tintSurfacesWithPalette'] ?? false;
     groupNavDestinations = json['groupNavDestinations'] ?? true;
     showContinueShelf = json['showContinueShelf'] ?? true;
+    mangaContinueShowLanguage = json['mangaContinueShowLanguage'] ?? false;
+    mangaContinueShowSource = json['mangaContinueShowSource'] ?? false;
+    novelContinueShowLanguage = json['novelContinueShowLanguage'] ?? false;
+    novelContinueShowSource = json['novelContinueShowSource'] ?? false;
     showActiveFilterChips = json['showActiveFilterChips'] ?? true;
     playerGestureHintSeen = json['playerGestureHintSeen'] ?? false;
     chapterNumberDisplayMangaIds =
@@ -1435,6 +1447,10 @@ class Settings {
     'tintSurfacesWithPalette': tintSurfacesWithPalette,
     'groupNavDestinations': groupNavDestinations,
     'showContinueShelf': showContinueShelf,
+    'mangaContinueShowLanguage': mangaContinueShowLanguage,
+    'mangaContinueShowSource': mangaContinueShowSource,
+    'novelContinueShowLanguage': novelContinueShowLanguage,
+    'novelContinueShowSource': novelContinueShowSource,
     'showActiveFilterChips': showActiveFilterChips,
     'playerGestureHintSeen': playerGestureHintSeen,
     'chapterNumberDisplayMangaIds': chapterNumberDisplayMangaIds,

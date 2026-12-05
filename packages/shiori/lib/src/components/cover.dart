@@ -19,6 +19,7 @@ class ShioriCover extends StatefulWidget {
     this.unread = 0,
     this.downloaded = false,
     this.progress = 0,
+    this.badgeOverlay,
     this.selected = false,
     this.onTap,
     this.onLongPress,
@@ -38,6 +39,9 @@ class ShioriCover extends StatefulWidget {
 
   /// Reading or watching progress, 0 to 1. Nothing is drawn at 0.
   final double progress;
+
+  /// Optional badges laid over the cover and clipped with it.
+  final Widget? badgeOverlay;
 
   /// Part of a multi-selection.
   final bool selected;
@@ -121,6 +125,7 @@ class _ShioriCoverState extends State<ShioriCover> {
                 bottom: 0,
                 child: _ProgressBar(value: widget.progress, color: c.accent),
               ),
+            ?widget.badgeOverlay,
             Positioned.fill(
               child: Material(
                 type: MaterialType.transparency,

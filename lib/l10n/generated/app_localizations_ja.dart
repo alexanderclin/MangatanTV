@@ -133,6 +133,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get badges => 'バッジ';
 
   @override
+  String get badges_continue => '続きから読むバッジ';
+
+  @override
   String get downloaded_chapters => 'ダウンロード済みチャプター';
 
   @override

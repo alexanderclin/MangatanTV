@@ -135,6 +135,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get badges => 'Distintivos';
 
   @override
+  String get badges_continue => 'Badges (continue)';
+
+  @override
   String get downloaded_chapters => 'Capítulos transferidos';
 
   @override

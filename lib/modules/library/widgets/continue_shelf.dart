@@ -5,6 +5,7 @@ import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/history.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/modules/history/providers/isar_providers.dart';
+import 'package:mangayomi/modules/library/providers/continue_badge_provider.dart';
 import 'package:mangayomi/modules/library/widgets/library_entry_utils.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:mangayomi/repositories/chapter_repository.dart';
@@ -115,6 +116,7 @@ class ContinueShelf extends ConsumerWidget {
       },
     );
     if (entries == null || entries.isEmpty) return const SizedBox.shrink();
+    final badges = ref.watch(continueBadgesProvider(itemType));
 
     // The tile measures itself with the same fonts and line struts it draws
     // with, so CJK titles cannot outgrow the row.
@@ -143,6 +145,7 @@ class ContinueShelf extends ConsumerWidget {
                     image: resolveCoverImage(e.manga, ref),
                     title: e.manga.name ?? '',
                     progress: e.progress,
+                    badgeOverlay: _badgeOverlay(context, e.manga, badges),
                     onTap: () => e.chapter.pushToReaderView(context),
                     onLongPress: () =>
                         context.push('/manga-reader/detail', extra: e.manga.id),
@@ -153,6 +156,46 @@ class ContinueShelf extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: ShioriSpace.s8),
+      ],
+    );
+  }
+
+  Widget? _badgeOverlay(
+    BuildContext context,
+    Manga manga,
+    ContinueBadges badges,
+  ) {
+    final language = badges.language ? manga.lang?.trim().toUpperCase() : null;
+    final sourceName = manga.isLocalArchive == true
+        ? context.l10n.local
+        : manga.source?.trim();
+    final source = badges.source ? sourceName : null;
+    final showLanguage = language?.isNotEmpty ?? false;
+    final showSource = source?.isNotEmpty ?? false;
+    if (!showLanguage && !showSource) return null;
+
+    return Stack(
+      children: [
+        if (showLanguage)
+          PositionedDirectional(
+            top: ShioriSpace.s4,
+            end: ShioriSpace.s4,
+            start: ShioriSpace.s4,
+            child: Align(
+              alignment: AlignmentDirectional.topEnd,
+              child: EntryBadgeChip(label: language!),
+            ),
+          ),
+        if (showSource)
+          PositionedDirectional(
+            bottom: ShioriSpace.s8,
+            start: ShioriSpace.s4,
+            end: ShioriSpace.s4,
+            child: Align(
+              alignment: AlignmentDirectional.bottomStart,
+              child: EntryBadgeChip(label: source!),
+            ),
+          ),
       ],
     );
   }

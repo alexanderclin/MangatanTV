@@ -134,6 +134,9 @@ class AppLocalizationsTh extends AppLocalizations {
   String get badges => 'ป้าย';
 
   @override
+  String get badges_continue => 'Badges (continue)';
+
+  @override
   String get downloaded_chapters => 'ตอนที่ดาวน์โหลดแล้ว';
 
   @override

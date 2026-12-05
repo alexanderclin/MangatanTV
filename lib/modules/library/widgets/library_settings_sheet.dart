@@ -5,6 +5,7 @@ import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
+import 'package:mangayomi/modules/library/providers/continue_badge_provider.dart';
 import 'package:mangayomi/modules/library/providers/library_state_provider.dart';
 import 'package:mangayomi/modules/main_view/providers/tv_mode_provider.dart';
 import 'package:mangayomi/modules/library/providers/library_source_badge_provider.dart';
@@ -447,6 +448,33 @@ class _DisplayTab extends ConsumerWidget {
               ],
             ),
           ),
+
+          if (itemType != ItemType.anime) ...[
+            _SectionLabel(l10n.badges_continue),
+            Consumer(
+              builder: (context, ref, _) {
+                final provider = continueBadgesProvider(itemType);
+                final badges = ref.watch(provider);
+                return Column(
+                  children: [
+                    ListTileChapterFilter(
+                      label: l10n.language,
+                      type: badges.language ? 1 : 0,
+                      onTap: () => ref
+                          .read(provider.notifier)
+                          .setLanguage(!badges.language),
+                    ),
+                    ListTileChapterFilter(
+                      label: l10n.source,
+                      type: badges.source ? 1 : 0,
+                      onTap: () =>
+                          ref.read(provider.notifier).setSource(!badges.source),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
 
           // Tabs section
           _SectionLabel(l10n.tabs),
