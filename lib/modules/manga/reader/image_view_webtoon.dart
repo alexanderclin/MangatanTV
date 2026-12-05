@@ -5,6 +5,7 @@ import 'package:mangayomi/modules/manga/reader/widgets/reader_wheel_interceptor.
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:mangayomi/modules/manga/reader/utils/reader_motion.dart';
 import 'package:mangayomi/modules/manga/reader/utils/pinch_anchor.dart';
+import 'package:mangayomi/modules/manga/reader/utils/reader_scale_gesture.dart';
 import 'package:mangayomi/modules/manga/reader/utils/webtoon_scroll_physics.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +27,7 @@ import 'package:super_sliver_list/super_sliver_list.dart';
 ///
 /// Two-finger pinches (and 1-finger panning when already zoomed) are accepted
 /// as normal scale gestures.
-class WebtoonScaleGestureRecognizer extends ScaleGestureRecognizer {
+class WebtoonScaleGestureRecognizer extends ReaderScaleGestureRecognizer {
   WebtoonScaleGestureRecognizer({
     super.debugOwner,
     super.supportedDevices,
@@ -567,6 +568,7 @@ class _ImageViewWebtoonState extends ConsumerState<ImageViewWebtoon>
               (instance) {
                 instance.canPanCallback = () => _scale > 1.01;
                 instance
+                  ..scrollController = widget.scrollController
                   ..onStart = _handleScaleStart
                   ..onUpdate = _handleScaleUpdate
                   ..onEnd = _handleScaleEnd;

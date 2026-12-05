@@ -52,6 +52,7 @@ import 'package:mangayomi/services/chapter_cache.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
 import 'package:mangayomi/modules/reader_common/widgets/chapter_bar_title.dart';
 import 'package:mangayomi/modules/manga/reader/utils/reader_page_index_math.dart';
+import 'package:mangayomi/modules/manga/reader/utils/reader_scale_gesture.dart';
 import 'package:mangayomi/modules/manga/reader/providers/reader_controller_provider.dart';
 import 'package:mangayomi/modules/manga/reader/providers/manga_reader_provider.dart';
 import 'package:mangayomi/modules/widgets/progress_center.dart';
@@ -555,7 +556,9 @@ class _MangaChapterPageGalleryState
   /// Whether the reading mode's name is shown, as a chapter opens.
   bool _showModeHint = true;
 
-  late final _extendedController = PageController(initialPage: _currentIndex!);
+  late final _extendedController = ReaderPageController(
+    initialPage: _currentIndex!,
+  );
 
   late Axis _scrollDirection = _cachedReaderMode == ReaderMode.vertical
       ? Axis.vertical

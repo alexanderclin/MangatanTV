@@ -9,6 +9,7 @@ import 'package:mangayomi/modules/manga/reader/subsampling_scale_image_view/subs
     as ssiv;
 import 'package:mangayomi/modules/manga/reader/u_chap_data_preload.dart';
 import 'package:mangayomi/modules/manga/reader/utils/reader_page_index_math.dart';
+import 'package:mangayomi/modules/manga/reader/utils/reader_scale_gesture.dart';
 import 'package:mangayomi/modules/manga/reader/utils/webtoon_scroll_physics.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_page_states.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/color_filter_widget.dart';
@@ -55,7 +56,7 @@ class ReaderPageContent extends ConsumerWidget {
 
   final ListController listController;
   final ScrollController continuousScrollController;
-  final PageController extendedController;
+  final ReaderPageController extendedController;
   final Axis scrollDirection;
 
   /// Looks up (creating if needed) the single-page zoom controller for
@@ -194,16 +195,19 @@ class ReaderPageContent extends ConsumerWidget {
         // The background fills the area under the pages, filtered as they
         // are; a Material sized by its page view left a single page on
         // black.
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            readerBackground(
-              context,
-              ref,
-              animColor ?? context.shiori.color.ink0,
-            ),
-            Material(type: MaterialType.transparency, child: animChild),
-          ],
+        return Listener(
+          onPointerDown: extendedController.forwardPinchPointer,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              readerBackground(
+                context,
+                ref,
+                animColor ?? context.shiori.color.ink0,
+              ),
+              Material(type: MaterialType.transparency, child: animChild),
+            ],
+          ),
         );
       },
       child: (pageMode == PageMode.doublePage && !isHorizontalContinuous)

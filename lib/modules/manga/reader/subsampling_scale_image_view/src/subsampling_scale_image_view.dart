@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 
@@ -20,6 +21,7 @@ import '../../u_chap_data_preload.dart';
 
 import 'package:mangayomi/utils/error_toast.dart';
 import 'package:mangayomi/modules/manga/reader/utils/pinch_anchor.dart';
+import 'package:mangayomi/modules/manga/reader/utils/reader_scale_gesture.dart';
 
 import '../../utils/reader_motion.dart';
 
@@ -1336,17 +1338,35 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
           };
         }
 
-        return GestureDetector(
-          onScaleStart: widget.zoomEnabled || widget.panEnabled
-              ? _handleScaleStart
-              : null,
-          onScaleUpdate: widget.zoomEnabled || widget.panEnabled
-              ? _handleScaleUpdate
-              : null,
-          onScaleEnd: widget.zoomEnabled || widget.panEnabled
-              ? _handleScaleEnd
-              : null,
-          onDoubleTapDown: widget.zoomEnabled ? _handleDoubleTapDown : null,
+        final gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
+        return RawGestureDetector(
+          gestures: {
+            if (widget.zoomEnabled)
+              DoubleTapGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<
+                    DoubleTapGestureRecognizer
+                  >(DoubleTapGestureRecognizer.new, (recognizer) {
+                    recognizer
+                      ..gestureSettings = gestureSettings
+                      ..onDoubleTapDown = _handleDoubleTapDown;
+                  }),
+            if (widget.zoomEnabled || widget.panEnabled)
+              ReaderScaleGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<
+                    ReaderScaleGestureRecognizer
+                  >(ReaderScaleGestureRecognizer.new, (recognizer) {
+                    recognizer
+                      ..gestureSettings = gestureSettings
+                      ..dragStartBehavior = DragStartBehavior.start
+                      ..pageContext = context
+                      ..scrollController = widget.zoomEnabled
+                          ? widget.pageController
+                          : null
+                      ..onStart = _handleScaleStart
+                      ..onUpdate = _handleScaleUpdate
+                      ..onEnd = _handleScaleEnd;
+                  }),
+          },
           child: ClipRect(
             child: SubsamplingImageRenderWidget(
               key: widget.overlayKey,
