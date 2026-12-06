@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:app_links/app_links.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:http/http.dart' as http;
 import 'package:mangayomi/services/http/idle_timeout_client.dart';
@@ -219,9 +220,9 @@ class DesktopGoogleOAuthBrowser {
 /// Browser-based OAuth for Chimahon's Google Drive app-data identity.
 ///
 /// Chimahon's published Android client only permits its custom redirect URI.
-/// macOS captures it with ASWebAuthenticationSession. Windows and Linux share
-/// the registered-protocol and app-links callback flow above; only their
-/// per-user protocol registration adapters differ.
+/// iOS and macOS capture it with ASWebAuthenticationSession. Windows and Linux
+/// share the registered-protocol and app-links callback flow above, with
+/// platform-specific protocol registration.
 class GoogleDriveOAuthClient {
   GoogleDriveOAuthClient({
     this.config = ChimahonGoogleOAuthConfig.current,
@@ -563,11 +564,21 @@ class GoogleDriveOAuthClient {
   static Future<String> _authenticateInBrowser(
     Uri authorizationUri,
     String callbackUrlScheme,
-  ) {
-    return FlutterWebAuth2.authenticate(
-      url: authorizationUri.toString(),
-      callbackUrlScheme: callbackUrlScheme,
-    );
+  ) async {
+    try {
+      return await FlutterWebAuth2.authenticate(
+        url: authorizationUri.toString(),
+        callbackUrlScheme: callbackUrlScheme,
+      );
+    } on PlatformException catch (error) {
+      if (error.code == 'CANCELED') {
+        throw const GoogleDriveOAuthException(
+          'Google Drive sign-in was cancelled.',
+          code: 'access_denied',
+        );
+      }
+      rethrow;
+    }
   }
 
   String _randomUrlSafeValue({int byteCount = 32}) {

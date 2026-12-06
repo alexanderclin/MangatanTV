@@ -1,13 +1,42 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/main.dart';
+import 'package:mangayomi/services/sync/google_drive_oauth.dart';
 import 'package:mangayomi/services/sync/google_drive_platform_support.dart';
 
 void main() {
-  test('Android Drive sync requires device OAuth configuration', () {
+  test('iOS and desktop builds support browser-based Drive sign-in', () {
+    expect(supportsGoogleDriveChimahonSync(TargetPlatform.iOS), isTrue);
     expect(supportsGoogleDriveChimahonSync(TargetPlatform.macOS), isTrue);
     expect(supportsGoogleDriveChimahonSync(TargetPlatform.windows), isTrue);
     expect(supportsGoogleDriveChimahonSync(TargetPlatform.linux), isTrue);
+    expect(supportsGoogleDriveChimahonSync(TargetPlatform.fuchsia), isFalse);
+  });
+
+  test(
+    'iOS registers the configured Google Drive and repo callback schemes',
+    () {
+      final plist = File('ios/Runner/Info.plist').readAsStringSync();
+      for (final scheme in [
+        ChimahonGoogleOAuthConfig.current.callbackUrlScheme,
+        'mangayomi',
+      ]) {
+        expect(
+          plist,
+          contains(
+            RegExp(
+              '<key>CFBundleURLSchemes</key>\\s*<array>\\s*'
+              '<string>${RegExp.escape(scheme)}</string>',
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  test('Android Drive sync requires device OAuth configuration', () {
     expect(
       supportsGoogleDriveChimahonSync(
         TargetPlatform.android,
@@ -22,8 +51,6 @@ void main() {
       ),
       isTrue,
     );
-    expect(supportsGoogleDriveChimahonSync(TargetPlatform.iOS), isFalse);
-    expect(supportsGoogleDriveChimahonSync(TargetPlatform.fuchsia), isFalse);
   });
 
   test('captures an allowed Linux cold-start app link from argv', () {

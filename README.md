@@ -144,6 +144,13 @@ Japanese word audio is enabled by default with JapanesePod101, Jisho.org, and
 LanguagePod101. Audio sources are ordered fallbacks: add, remove, edit, or move
 multiple built-in and custom URL/JSON sources from the same Anki settings page.
 
+### Google Drive sync on iOS and Windows
+
+Open **More → Settings → Sync**, turn on **Enable sync**, and select
+**Chimahon / SyncYomi compatible → Google Drive**. Connect the same Google
+account on each device and select **Sync progress**. iOS uses the system
+authentication sheet. Windows opens your browser and returns to Mangatan.
+
 ### Chimahon sync on Android
 
 WebDAV is available under **More → Settings → Syncing → Chimahon sync service**.

@@ -16,7 +16,7 @@ user-visible Drive folder. It cannot read Chimahon's private app-data folder,
 and configuring a shared Hoshi/TTSU-style folder would not expose the existing
 Chimahon payload.
 
-The merge, safety, and transport core is shared by macOS, Windows, and Linux.
+The merge, safety, and transport core is shared by iOS, macOS, Windows, and Linux.
 OAuth callback registration, credential storage, and packaging are the only
 platform-specific layers. Linux is currently x86-64 only because the tracked
 `libmtorrentserver.so` is x86-64.

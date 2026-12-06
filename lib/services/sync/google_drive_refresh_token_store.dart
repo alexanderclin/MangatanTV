@@ -33,7 +33,7 @@ abstract interface class SecureValueStoreBackend {
   Future<void> delete({required String key});
 }
 
-/// Desktop-native secure storage backed by Keychain on macOS, a
+/// OS secure storage backed by Keychain on iOS and macOS, a
 /// DPAPI-encrypted file on Windows, and Secret Service through libsecret on
 /// Linux.
 class FlutterSecureValueStoreBackend implements SecureValueStoreBackend {

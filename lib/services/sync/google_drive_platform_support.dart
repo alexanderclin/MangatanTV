@@ -12,6 +12,7 @@ bool supportsGoogleDriveChimahonSync(
   bool? androidDeviceClientConfigured,
 }) =>
     supportsDesktopChimahonSync(platform) ||
+    platform == TargetPlatform.iOS ||
     (platform == TargetPlatform.android &&
         (androidDeviceClientConfigured ??
             ChimahonGoogleDeviceOAuthConfig.current.configured));

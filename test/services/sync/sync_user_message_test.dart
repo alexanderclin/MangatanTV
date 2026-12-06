@@ -110,14 +110,14 @@ void main() {
     expect(message, isNot(contains(privatePath)));
   });
 
-  test('credential denial gives fixed Keychain recovery guidance', () {
+  test('credential denial gives platform-neutral recovery guidance', () {
     const error = SyncCredentialAccessException(
       SyncCredentialAccessFailureReason.denied,
     );
 
     final message = safeSyncUserMessage(error);
 
-    expect(message, contains('approve the Keychain prompt'));
+    expect(message, contains('approve the access prompt'));
     expect(message, isNot(contains(secret)));
     expect(message, isNot(contains(privatePath)));
   });

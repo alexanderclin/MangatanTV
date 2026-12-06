@@ -114,6 +114,14 @@
                 <string>mangayomi</string>
             </array>
         </dict>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>Chimahon Google Drive OAuth</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>app.chimahon.google.oauth</string>
+            </array>
+        </dict>
     </array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>

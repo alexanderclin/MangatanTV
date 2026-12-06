@@ -43,7 +43,7 @@ String safeSyncUserMessage(
   }
   if (error is SyncCredentialAccessException) {
     return switch (error.reason) {
-      SyncCredentialAccessFailureReason.denied => 'macOS Keychain access was denied. Restart Mangatan, retry, and approve the Keychain prompt.',
+      SyncCredentialAccessFailureReason.denied => 'Credential store access was denied. Restart Mangatan and approve the access prompt if shown.',
       SyncCredentialAccessFailureReason.locked => 'The system credential store is locked. Unlock it and try syncing again.',
       SyncCredentialAccessFailureReason.missing =>
         'Google Drive is not connected. Connect it again before syncing.',

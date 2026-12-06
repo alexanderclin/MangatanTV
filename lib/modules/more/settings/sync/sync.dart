@@ -77,7 +77,7 @@ class SyncScreen extends ConsumerWidget {
     final webDavSupported = supportsWebDavChimahonSyncOnCurrentPlatform;
     final driveUnavailable = defaultTargetPlatform == TargetPlatform.android
         ? 'This build needs a Chimahon Google device sign-in client.'
-        : 'Available on macOS, Windows, Linux, and configured Android builds.';
+        : 'Available on iOS, macOS, Windows, Linux, and configured Android builds.';
     return Scaffold(
       appBar: AppBar(title: Text(l10nLocalizations(context)!.syncing)),
       body: SingleChildScrollView(
