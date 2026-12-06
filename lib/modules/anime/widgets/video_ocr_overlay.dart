@@ -6,8 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/mining/widgets/reader_ocr_overlay.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_lookup_popup.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_reader_lookup.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_word_coloring.dart';
 import 'package:mangayomi/services/mining/dictionary_profile_resolver.dart';
 import 'package:mangayomi/services/mining/generated_ocr.dart';
+import 'package:mangayomi/services/mining/jiten_reader_service.dart';
 import 'package:mangayomi/services/mining/mining_models.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
 import 'package:mangayomi/services/mining/ocr_models.dart';
@@ -106,13 +109,9 @@ class _VideoOcrOverlayState extends State<VideoOcrOverlay>
         widget.imageBytes,
         widget.imagePosition,
       );
-      final profile = await DictionaryProfileResolver.resolveMiningContext(
-        miningContext,
-      );
-      final language = profileOcrLanguage(profile.languageCode);
       final result = await recognizeVideoFrame(
         widget.imageBytes,
-        language: language,
+        language: await _ocrLanguageFor(miningContext),
       );
       if (!mounted) return;
       setState(() {
@@ -371,12 +370,9 @@ class _LiveVideoOcrOverlayState extends State<LiveVideoOcrOverlay>
         frame.bytes,
         frame.position,
       );
-      final profile = await DictionaryProfileResolver.resolveMiningContext(
-        miningContext,
-      );
       final result = await recognizeVideoFrame(
         frame.bytes,
-        language: profileOcrLanguage(profile.languageCode),
+        language: await _ocrLanguageFor(miningContext),
       );
       if (!mounted) return;
       final signature = result.blocks.map((block) => block.text).join('\n');
@@ -595,10 +591,21 @@ class _LiveVideoOcrOverlayState extends State<LiveVideoOcrOverlay>
 mixin _VideoOcrLookup<T extends StatefulWidget> on State<T> {
   _VideoOcrSelection? _selection;
   DictionaryPopupHandle? _popup;
+  bool _jitenLookupOpen = false;
 
   /// Mining context for [sentence] in the recognized frame, or null when no
   /// frame has been recognized yet.
   Future<MiningContext?> _miningContextFor(String sentence);
+
+  Future<String> _ocrLanguageFor(MiningContext context) async {
+    final jiten = JitenReaderSettings.instance;
+    await jiten.initialize();
+    if (jiten.enabledFor(JitenSurface.anime)) return 'ja';
+    final profile = await DictionaryProfileResolver.resolveMiningContext(
+      context,
+    );
+    return profileOcrLanguage(profile.languageCode);
+  }
 
   Future<void> _lookup(
     BuildContext context,
@@ -607,6 +614,23 @@ mixin _VideoOcrLookup<T extends StatefulWidget> on State<T> {
     Offset position,
     int textOffset,
   ) async {
+    final sentence = block.sentence;
+    if (JitenReaderSettings.instance.enabledFor(JitenSurface.anime) &&
+        hasJitenText(sentence)) {
+      if (_jitenLookupOpen) return;
+      _jitenLookupOpen = true;
+      try {
+        await showJitenReaderLookup(
+          context,
+          surface: JitenSurface.anime,
+          passages: [sentence],
+          offset: textOffset,
+        );
+      } finally {
+        _jitenLookupOpen = false;
+      }
+      return;
+    }
     final renderBox = context.findRenderObject();
     final anchorOrigin = renderBox is RenderBox
         ? renderBox.localToGlobal(rect.topLeft)
@@ -781,9 +805,15 @@ class VideoOcrText extends StatelessWidget {
   final void Function(int offset, Offset position) onLookup;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => JitenWordColoring(
+    surface: JitenSurface.anime,
+    text: block.sentence,
+    builder: _buildText,
+  );
+
+  Widget _buildText(List<JitenWord> words, bool iPlusOne) {
     final lines = videoOcrLines(block, lineRects);
-    if (lines == null) return _paragraph();
+    if (lines == null) return _paragraph(words, iPlusOne);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: (details) {
@@ -797,12 +827,14 @@ class VideoOcrText extends StatelessWidget {
           selected: selected,
           selectionOffset: selectionOffset,
           matchLength: matchLength,
+          jitenWords: words,
+          iPlusOne: iPlusOne,
         ),
       ),
     );
   }
 
-  Widget _paragraph() {
+  Widget _paragraph(List<JitenWord> words, bool iPlusOne) {
     final lines = block.lines.where((line) => line.trim().isNotEmpty).toList();
     final text = lines.join('\n');
     if (text.isEmpty) return const SizedBox.shrink();
@@ -855,18 +887,27 @@ class VideoOcrText extends StatelessWidget {
               key: paragraphKey,
               textDirection: TextDirection.ltr,
               textAlign: TextAlign.center,
-              text: TextSpan(
-                style: _videoOcrTextStyle(selected, 28),
-                children: [
-                  if (start == null)
-                    TextSpan(text: text)
-                  else ...[
-                    TextSpan(text: text.substring(0, start)),
-                    TextSpan(text: text.substring(start, end)),
-                    TextSpan(text: text.substring(end)),
-                  ],
-                ],
-              ),
+              text: words.isNotEmpty
+                  ? jitenTextSpan(text, _videoOcrTextStyle(selected, 28), [
+                      for (final word in words)
+                        JitenWord(
+                          sentenceOffsets.lastIndexOf(word.start),
+                          sentenceOffsets.indexOf(word.end),
+                          word.states,
+                        ),
+                    ], iPlusOne)
+                  : TextSpan(
+                      style: _videoOcrTextStyle(selected, 28),
+                      children: [
+                        if (start == null)
+                          TextSpan(text: text)
+                        else ...[
+                          TextSpan(text: text.substring(0, start)),
+                          TextSpan(text: text.substring(start, end)),
+                          TextSpan(text: text.substring(end)),
+                        ],
+                      ],
+                    ),
             ),
           ),
         ),
@@ -894,12 +935,16 @@ class _VideoOcrLinesPainter extends CustomPainter {
     required this.selected,
     required this.selectionOffset,
     required this.matchLength,
+    required this.jitenWords,
+    required this.iPlusOne,
   });
 
   final List<VideoOcrLine> lines;
   final bool selected;
   final int? selectionOffset;
   final int matchLength;
+  final List<JitenWord> jitenWords;
+  final bool iPlusOne;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -913,6 +958,15 @@ class _VideoOcrLinesPainter extends CustomPainter {
       }
       canvas.save();
       canvas.clipRect(line.rect);
+      paintJitenOcrMarks(
+        canvas,
+        rect: line.rect,
+        edges: line.cellEdges,
+        textStart: line.start,
+        vertical: line.vertical,
+        words: jitenWords,
+        iPlusOne: iPlusOne,
+      );
       if (line.vertical) {
         _paintVertical(canvas, line);
       } else if (readerOcrUsesCharacterCells(line.text)) {
@@ -1012,7 +1066,9 @@ class _VideoOcrLinesPainter extends CustomPainter {
       !identical(oldDelegate.lines, lines) ||
       oldDelegate.selected != selected ||
       oldDelegate.selectionOffset != selectionOffset ||
-      oldDelegate.matchLength != matchLength;
+      oldDelegate.matchLength != matchLength ||
+      oldDelegate.jitenWords != jitenWords ||
+      oldDelegate.iPlusOne != iPlusOne;
 }
 
 class _VideoFrameMapping {

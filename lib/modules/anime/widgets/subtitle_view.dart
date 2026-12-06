@@ -18,7 +18,10 @@ import 'package:mangayomi/modules/anime/providers/state_provider.dart';
 import 'package:mangayomi/modules/anime/utils/subtitle_track_support.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_lookup_popup.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_popup_aim.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_reader_lookup.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_word_coloring.dart';
 import 'package:mangayomi/services/mining/dictionary_profile.dart';
+import 'package:mangayomi/services/mining/jiten_reader_service.dart';
 import 'package:mangayomi/services/mining/mining_models.dart';
 import 'package:mangayomi/services/subtitles/subtitle_regex_filters.dart';
 import 'package:media_kit/media_kit.dart';
@@ -74,6 +77,7 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
   bool _popupHovered = false;
   bool _resumeAfterHover = false;
   bool _popupPrewarmed = false;
+  bool _jitenLookupOpen = false;
   String _captureCueText = '';
   Future<MiningContext>? _captureContext;
 
@@ -294,6 +298,13 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
                 subtitleText: subtitleText,
               ));
     if (selection.text.trim().isEmpty || !context.mounted) return null;
+    if (JitenReaderSettings.instance.enabledFor(JitenSurface.anime) &&
+        hasJitenText(subtitleText)) {
+      if (!hoverTriggered) {
+        await _openJitenLookup(context, subtitleText, selection.start);
+      }
+      return null;
+    }
     final anchor = paragraph == null
         ? Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 1, 1)
         : _lookupAnchorRect(paragraph: paragraph, selection: selection);
@@ -327,6 +338,40 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
     return handle;
   }
 
+  Future<void> _openJitenLookup(
+    BuildContext context,
+    String text,
+    int offset,
+  ) async {
+    if (_jitenLookupOpen) return;
+    _jitenLookupOpen = true;
+    final player = widget.controller.player;
+    final resume = player.state.playing;
+    try {
+      if (resume) await player.pause();
+      if (!context.mounted) return;
+      await showJitenReaderLookup(
+        context,
+        surface: JitenSurface.anime,
+        passages: [text],
+        offset: offset,
+        onHighlight: (_, start, end) {
+          if (!mounted) return;
+          setState(() {
+            _highlightStart = start;
+            _highlightEnd = end;
+          });
+        },
+      );
+    } finally {
+      _jitenLookupOpen = false;
+      if (mounted) {
+        _clearHighlightIfNeeded();
+        if (resume) await player.play();
+      }
+    }
+  }
+
   Future<void> _clearHighlightWhenPopupDismissed(
     DictionaryPopupHandle handle,
     int popupGeneration,
@@ -347,6 +392,10 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
     required Offset globalPosition,
     required String subtitleText,
   }) {
+    if (JitenReaderSettings.instance.enabledFor(JitenSurface.anime) &&
+        hasJitenText(subtitleText)) {
+      return;
+    }
     _subtitleHovered = true;
     _hoverExitTimer?.cancel();
     // Shift holds the popup; moving toward it skips the words on the way.
@@ -592,6 +641,7 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
           textKey: _subtitleTextKey,
           text: subtitleText,
           style: rawSubtitleStyle,
+          enableJiten: widget.paintSubtitle,
           textAlign: textAlign,
           textScaler: textScaler,
           outlineColor: _subtitleOutlineColor(rawSubtitleStyle),
@@ -902,6 +952,7 @@ class _CrispSubtitleText extends StatelessWidget {
     required this.outlineWidth,
     required this.highlightStart,
     required this.highlightEnd,
+    this.enableJiten = false,
   });
 
   final GlobalKey textKey;
@@ -913,6 +964,7 @@ class _CrispSubtitleText extends StatelessWidget {
   final double outlineWidth;
   final int highlightStart;
   final int highlightEnd;
+  final bool enableJiten;
 
   @override
   Widget build(BuildContext context) {
@@ -953,17 +1005,24 @@ class _CrispSubtitleText extends StatelessWidget {
             textAlign: textAlign,
             textScaler: textScaler,
           ),
-        Text.rich(
-          key: textKey,
-          _subtitleSpan(
+        if (enableJiten)
+          JitenWordColoring(
+            surface: JitenSurface.anime,
             text: text,
-            style: style,
-            highlightStart: -1,
-            highlightEnd: -1,
+            builder: (words, iPlusOne) => Text.rich(
+              key: textKey,
+              jitenTextSpan(text, style, words, iPlusOne),
+              textAlign: textAlign,
+              textScaler: textScaler,
+            ),
+          )
+        else
+          Text.rich(
+            key: textKey,
+            TextSpan(text: text, style: style),
+            textAlign: textAlign,
+            textScaler: textScaler,
           ),
-          textAlign: textAlign,
-          textScaler: textScaler,
-        ),
       ],
     );
   }

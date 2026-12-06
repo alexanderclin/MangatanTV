@@ -62,6 +62,7 @@ import 'package:mangayomi/modules/anime/widgets/subtitle_setting_widget.dart';
 import 'package:mangayomi/modules/anime/widgets/subtitle_cue_list.dart';
 import 'package:mangayomi/modules/anime/widgets/video_ocr_overlay.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_lookup_popup.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_reader_lookup.dart';
 import 'package:mangayomi/router/push_router.dart';
 import 'package:mangayomi/modules/more/settings/player/providers/player_audio_state_provider.dart';
 import 'package:mangayomi/modules/more/settings/player/providers/player_decoder_state_provider.dart';
@@ -76,6 +77,7 @@ import 'package:mangayomi/services/aniskip.dart';
 import 'package:mangayomi/services/mining/anime_sentence_audio_service.dart';
 import 'package:mangayomi/services/get_video_list.dart';
 import 'package:mangayomi/services/mining/jimaku_service.dart';
+import 'package:mangayomi/services/mining/jiten_reader_service.dart';
 import 'package:mangayomi/services/mining/dictionary_profile_resolver.dart';
 import 'package:mangayomi/services/mining/desktop_scene_capture.dart';
 import 'package:mangayomi/services/mining/dictionary_profile.dart';
@@ -3807,26 +3809,47 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
   Future<void> _showTvWordLookup(List<TvLookupSubtitle> subtitles) async {
     _wordLookupOpen = true;
     _tvControlsKey.currentState?.dismiss();
-    final profile = _subtitleLookupProfile();
+    void highlight(TvLookupSubtitle line, int start, int end) {
+      if (!mounted) return;
+      final highlight = (text: line.text, start: start, end: end);
+      setState(() {
+        _tvSubtitleHighlight = line.translation ? null : highlight;
+        _tvTranslationHighlight = line.translation ? highlight : null;
+      });
+    }
+
     bool? resume;
     try {
-      resume = await showGeneralDialog<bool>(
-        context: context,
-        barrierColor: Colors.transparent,
-        pageBuilder: (_, _, _) => TvSubtitleLookup(
-          subtitles: subtitles,
-          profile: profile,
-          miningContext: _subtitleMiningContext,
-          onHighlight: (line, start, end) {
-            if (!mounted) return;
-            final highlight = (text: line.text, start: start, end: end);
-            setState(() {
-              _tvSubtitleHighlight = line.translation ? null : highlight;
-              _tvTranslationHighlight = line.translation ? highlight : null;
-            });
-          },
-        ),
-      );
+      final jiten = JitenReaderSettings.instance;
+      await jiten.initialize();
+      if (!mounted) return;
+      final japanese = subtitles
+          .where((line) => hasJitenText(line.text))
+          .toList();
+      if (jiten.enabledFor(JitenSurface.anime) && japanese.isNotEmpty) {
+        resume = await showJitenReaderLookup(
+          context,
+          surface: JitenSurface.anime,
+          passages: japanese.map((line) => line.text).toList(),
+          withResume: true,
+          onHighlight: (text, start, end) => highlight(
+            japanese.firstWhere((line) => line.text == text),
+            start,
+            end,
+          ),
+        );
+      } else {
+        resume = await showGeneralDialog<bool>(
+          context: context,
+          barrierColor: Colors.transparent,
+          pageBuilder: (_, _, _) => TvSubtitleLookup(
+            subtitles: subtitles,
+            profile: _subtitleLookupProfile(),
+            miningContext: _subtitleMiningContext,
+            onHighlight: highlight,
+          ),
+        );
+      }
     } finally {
       _wordLookupOpen = false;
       if (mounted) {

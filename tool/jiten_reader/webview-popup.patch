@@ -1,0 +1,9 @@
+diff --git a/src/apps/popup/popup.ts b/src/apps/popup/popup.ts
+--- a/src/apps/popup/popup.ts
++++ b/src/apps/popup/popup.ts
+@@ -395,3 +395,5 @@ export class Popup {
+   private setPosition(): void {
++    if (!this._cardContext?.getClientRects().length) return;
++
+     const clamp = (value: number, min: number, max: number): number =>
+       Math.min(Math.max(value, min), max);

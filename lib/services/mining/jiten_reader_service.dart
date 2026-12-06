@@ -1,0 +1,338 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+enum JitenSurface { epub, manga, anime }
+
+/// Keep the account key in Dart and limit its use to Jiten Reader endpoints.
+class JitenReaderSettings extends ChangeNotifier {
+  JitenReaderSettings._();
+
+  static final instance = JitenReaderSettings._();
+  static const _storage = FlutterSecureStorage();
+  static const _storageKey = 'mangatan.jiten_reader.v1';
+
+  Future<void>? _loading;
+  String? _apiKey;
+  Set<JitenSurface> _surfaces = {};
+  bool _highlightIPlusOne = false;
+  final vocabularyRevision = ValueNotifier(0);
+  final _parsed = <String, Future<List<List<JitenWord>>>>{};
+
+  bool get connected => _apiKey != null;
+  bool get enabled => enabledFor(JitenSurface.epub);
+  bool enabledFor(JitenSurface surface) =>
+      connected && _surfaces.contains(surface);
+  bool get highlightIPlusOne => _highlightIPlusOne;
+
+  Future<void> initialize() => _loading ??= _load();
+
+  Future<void> _load() async {
+    try {
+      final raw = await _storage.read(key: _storageKey);
+      if (raw == null) return;
+      if (jsonDecode(raw)
+          case {'apiKey': final String token} && final Map data) {
+        _apiKey = token.isNotEmpty ? token : null;
+        final surfaces = data['surfaces'];
+        _surfaces = surfaces is List
+            ? JitenSurface.values
+                  .where((surface) => surfaces.contains(surface.name))
+                  .toSet()
+            : {if (data['enabled'] == true) JitenSurface.epub};
+        _highlightIPlusOne = data['highlightIPlusOne'] == true;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Secure storage can be unavailable on some platforms. The default
+      // dictionary works without it.
+    }
+  }
+
+  Future<void> connect(String token) async {
+    final key = token.trim();
+    if (key.isEmpty || RegExp(r'\s').hasMatch(key)) {
+      throw const JitenReaderException('Enter your Jiten API key.');
+    }
+    final result = await _request(key, const _JitenRequest('/api/reader/ping'));
+    if (result['status'] != 200) {
+      throw JitenReaderException(switch (result['status']) {
+        401 || 403 => 'Jiten rejected the API key.',
+        429 => 'Jiten is rate limiting requests. Try again shortly.',
+        _ => 'Jiten could not verify the key. Try again shortly.',
+      });
+    }
+    await _save(key, _surfaces, _highlightIPlusOne);
+  }
+
+  Future<void> setEnabled(
+    bool value, {
+    JitenSurface surface = JitenSurface.epub,
+  }) {
+    final surfaces = {..._surfaces};
+    if (value && connected) {
+      surfaces.add(surface);
+    } else {
+      surfaces.remove(surface);
+    }
+    return _save(_apiKey, surfaces, _highlightIPlusOne);
+  }
+
+  Future<void> setHighlightIPlusOne(bool value) =>
+      _save(_apiKey, _surfaces, value);
+
+  Future<void> disconnect() => _save(null, {}, _highlightIPlusOne);
+
+  Future<void> _save(
+    String? key,
+    Set<JitenSurface> surfaces,
+    bool highlight,
+  ) async {
+    await _storage.write(
+      key: _storageKey,
+      value: jsonEncode({
+        'apiKey': key ?? '',
+        'surfaces': surfaces.map((surface) => surface.name).toList(),
+        'highlightIPlusOne': highlight,
+      }),
+    );
+    if (_apiKey != key) _parsed.clear();
+    _apiKey = key;
+    _surfaces = surfaces;
+    _highlightIPlusOne = highlight;
+    notifyListeners();
+  }
+
+  Future<Map<String, Object?>> handleReaderRequest(
+    Object? data, {
+    JitenSurface surface = JitenSurface.epub,
+  }) async {
+    final key = _apiKey;
+    if (!enabledFor(surface) || key == null) {
+      return _error(401, 'Connect Jiten in Settings.');
+    }
+    final request = _JitenRequest.fromBridge(data);
+    if (request == null) {
+      return _error(400, 'Unsupported Jiten Reader request.');
+    }
+    final response = await _request(key, request);
+    if (request.changesVocabulary &&
+        response['status'] == 200 &&
+        key == _apiKey &&
+        _parsed.isNotEmpty) {
+      _parsed.clear();
+      vocabularyRevision.value++;
+    }
+    return response;
+  }
+
+  Future<List<List<JitenWord>>> parse(
+    JitenSurface surface,
+    List<String> text,
+  ) async {
+    final key = _apiKey;
+    if (key == null || !enabledFor(surface) || text.isEmpty) {
+      return List.generate(text.length, (_) => const []);
+    }
+    final body = jsonEncode({'text': text});
+    final pending = _parsed.remove(body) ?? _parse(key, text, body);
+    _parsed[body] = pending;
+    while (_parsed.length > 96) {
+      _parsed.remove(_parsed.keys.first);
+    }
+    try {
+      return await pending;
+    } catch (_) {
+      if (identical(_parsed[body], pending)) _parsed.remove(body);
+      rethrow;
+    }
+  }
+
+  Future<List<List<JitenWord>>> _parse(
+    String key,
+    List<String> text,
+    String body,
+  ) async {
+    final response = await _request(
+      key,
+      _JitenRequest('/api/reader/parse', body: body),
+    );
+    if (response['status'] != 200) {
+      throw const JitenReaderException('Jiten could not look up this text.');
+    }
+    return decodeJitenWords(text, jsonDecode(response['body'] as String));
+  }
+}
+
+bool hasJitenText(String text) => _japanese.hasMatch(text);
+final _japanese = RegExp(r'[\u3040-\u30ff\p{Script=Han}]', unicode: true);
+
+class JitenWord {
+  const JitenWord(this.start, this.end, this.states);
+
+  final int start;
+  final int end;
+  final Set<int> states;
+
+  bool get isNew => states.contains(0) && !states.contains(6);
+  bool get isDue => states.contains(4);
+  bool get isYoung => states.contains(1);
+}
+
+List<List<JitenWord>> decodeJitenWords(List<String> text, Object? response) {
+  if (response
+      case {'tokens': final List tokens, 'vocabulary': final List vocabulary}
+      when tokens.length == text.length) {
+    final states = <(int, int), Set<int>>{
+      for (final word in vocabulary)
+        if (word case {
+          'wordId': final int id,
+          'readingIndex': final int reading,
+          'knownState': final List states,
+        })
+          (id, reading): states.whereType<int>().toSet(),
+    };
+    return List.generate(text.length, (index) {
+      final line = tokens[index];
+      if (line is! List) return const <JitenWord>[];
+      return [
+        for (final token in line)
+          if (token
+              case {
+                'start': final int start,
+                'end': final int end,
+                'wordId': final int id,
+                'readingIndex': final int reading,
+              }
+              when start >= 0 &&
+                  end > start &&
+                  end <= text[index].length &&
+                  states.containsKey((id, reading)))
+            JitenWord(start, end, states[(id, reading)]!),
+      ]..sort((left, right) => left.start.compareTo(right.start));
+    });
+  }
+  throw const JitenReaderException('Jiten returned an invalid parse response.');
+}
+
+class JitenReaderException implements Exception {
+  const JitenReaderException(this.message);
+  final String message;
+}
+
+class _JitenRequest {
+  const _JitenRequest(this.path, {this.body, this.voice});
+
+  final String path;
+  final String? body;
+  final String? voice;
+
+  bool get isAudio => voice != null;
+  bool get changesVocabulary =>
+      path == '/api/srs/review' ||
+      path == '/api/srs/set-vocabulary-state' ||
+      _wordList.hasMatch(path);
+
+  static const _postPaths = {
+    '/api/reader/parse',
+    '/api/reader/lookup-vocabulary',
+    '/api/srs/set-vocabulary-state',
+    '/api/srs/review',
+    '/api/srs/reader-study-decks',
+    '/api/set-card-sentence',
+  };
+  static final _wordList = RegExp(r'^/api/srs/study-decks/[1-9]\d*/words$');
+  static final _sentence = RegExp(
+    r'^/api/user/example-sentences/[1-9]\d*/\d+$',
+  );
+  static final _audio = RegExp(
+    r'^/api/tts/word/[1-9]\d*/\d+\?voice=(male|female)$',
+  );
+
+  static _JitenRequest? fromBridge(Object? data) {
+    if (data case {'path': final String path, 'method': 'GET'}) {
+      final match = _audio.firstMatch(path);
+      if (match == null) return null;
+      return _JitenRequest(path.split('?').first, voice: match.group(1));
+    }
+    if (data case {
+      'path': final String path,
+      'method': 'POST',
+      'body': final body,
+    }) {
+      if (!(body == null || body is String && body.length <= 100000)) {
+        return null;
+      }
+      if (_postPaths.contains(path) ||
+          _wordList.hasMatch(path) ||
+          _sentence.hasMatch(path)) {
+        return _JitenRequest(path, body: body as String?);
+      }
+    }
+    return null;
+  }
+}
+
+Map<String, Object?> _error(int status, String message) => {
+  'status': status,
+  'body': jsonEncode({'error_message': message}),
+  'headers': {'content-type': 'application/json'},
+};
+
+Future<Map<String, Object?>> _request(
+  String apiKey,
+  _JitenRequest request,
+) async {
+  final uri = Uri.https(
+    'api.jiten.moe',
+    request.path,
+    request.isAudio ? {'voice': request.voice} : null,
+  );
+  final client = http.Client();
+  try {
+    final outgoing = http.Request(request.isAudio ? 'GET' : 'POST', uri)
+      ..followRedirects = false
+      ..headers['authorization'] = 'ApiKey $apiKey'
+      ..headers['accept'] = request.isAudio ? 'audio/*' : 'application/json';
+    if (!request.isAudio) outgoing.headers['content-type'] = 'application/json';
+    if (request.body != null) outgoing.body = request.body!;
+    final response = await client
+        .send(outgoing)
+        .timeout(const Duration(seconds: 15));
+    if (response.isRedirect) return _error(502, 'Unexpected Jiten redirect.');
+    final bytes = await response.stream.toBytes().timeout(
+      const Duration(seconds: 30),
+    );
+    final retryAfter = response.headers['retry-after'];
+    if (request.isAudio && response.statusCode == 200) {
+      final contentType = response.headers['content-type']?.split(';').first;
+      if (contentType == null || !contentType.startsWith('audio/')) {
+        return _error(502, 'Jiten returned invalid audio.');
+      }
+      return {
+        'status': 200,
+        'contentType': contentType,
+        'body': base64Encode(bytes),
+      };
+    }
+    final status = response.statusCode;
+    final body = utf8.decode(bytes, allowMalformed: true);
+    return {
+      'status': status == 204 ? 200 : status,
+      'body': body.isEmpty ? '{}' : body,
+      'headers': {
+        'content-type': 'application/json',
+        'retry-after': ?retryAfter,
+      },
+    };
+  } on TimeoutException {
+    return _error(504, 'Jiten took too long to respond.');
+  } on Exception {
+    return _error(502, 'Could not connect to Jiten.');
+  } finally {
+    client.close();
+  }
+}

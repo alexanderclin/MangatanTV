@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,9 +14,12 @@ import 'package:mangayomi/modules/manga/reader/u_chap_data_preload.dart';
 import 'package:mangayomi/modules/mining/reader_lookup_trigger.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_lookup_popup.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_popup_aim.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_reader_lookup.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_word_coloring.dart';
 import 'package:mangayomi/services/mining/dictionary_profile.dart';
 import 'package:mangayomi/services/mining/dictionary_profile_resolver.dart';
 import 'package:mangayomi/services/mining/generated_ocr.dart';
+import 'package:mangayomi/services/mining/jiten_reader_service.dart';
 import 'package:mangayomi/services/mining/mining_models.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
 import 'package:mangayomi/services/mining/mokuro_extension_ocr.dart';
@@ -65,6 +69,9 @@ class ReaderOcrState {
   static int _paintGeneration = 0;
   static Offset? _lastPointerPosition;
   static bool _middleLookupActive = false;
+  static bool _jitenLookupOpen = false;
+  static bool get jitenEnabled =>
+      JitenReaderSettings.instance.enabledFor(JitenSurface.manga);
   static List<UChapDataPreload> _lastScanPages = const [];
   static int _lastStartIndex = 0;
   static Future<void> Function(UChapDataPreload)? _lastPreparePage;
@@ -92,6 +99,7 @@ class ReaderOcrState {
         MiningPreferences.getParallelOcrLimit(),
         MiningPreferences.getOcrScanTrigger(),
         ReaderLookupTriggerState.initialize(),
+        JitenReaderSettings.instance.initialize(),
       ]);
       enabled.value = values[0] as bool;
       boxOpacity.value = values[1] as double;
@@ -241,6 +249,12 @@ class ReaderOcrState {
     required bool popupWasVisibleOnPointerDown,
   }) {
     if (!enabled.value) return false;
+    if (jitenEnabled) {
+      final hit = _bestGlobalHit(globalPosition);
+      if (hit == null) return false;
+      unawaited(hit.controller._activateHit(hit.context, hit.tapHit));
+      return true;
+    }
     if (dismissActiveLookupAt(globalPosition)) return true;
     if (!lookupOnHover.value && _heldLookupActive) {
       unawaited(handleHover(globalPosition));
@@ -310,6 +324,7 @@ class ReaderOcrState {
   /// what it otherwise would, such as dragging the page.
   static bool get middleLookupAvailable =>
       enabled.value &&
+      !jitenEnabled &&
       !lookupOnHover.value &&
       ReaderLookupTriggerState.trigger.value ==
           DictionaryLookupTrigger.middleClick;
@@ -325,7 +340,7 @@ class ReaderOcrState {
 
   static Future<bool> handleHover(Offset globalPosition) async {
     _lastPointerPosition = globalPosition;
-    if (!enabled.value) return false;
+    if (!enabled.value || jitenEnabled) return false;
     if (lookupOnHover.value) {
       // Shift holds the popup; moving toward it skips the text on the way.
       if (dictionaryPopupHoverFrozen()) {
@@ -427,6 +442,55 @@ class ReaderOcrState {
       return b.controller._paintOrder.compareTo(a.controller._paintOrder);
     });
     return hits.first;
+  }
+
+  /// Opens the visible OCR bubbles for keyboard and TV readers.
+  static Future<void> openJitenPage(BuildContext context) async {
+    final viewport = Offset.zero & MediaQuery.sizeOf(context);
+    final passages = <String>{};
+    if (enabled.value) {
+      for (final controller in _controllers) {
+        final box = controller.imageKey.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+        for (final item in controller._paintedBlocks) {
+          if (!controller
+              ._localRectToGlobal(box, item.rect)
+              .overlaps(viewport)) {
+            continue;
+          }
+          final text = orderedBlockSentence(item.block);
+          if (hasJitenText(text)) passages.add(text);
+        }
+      }
+    }
+    if (passages.isEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Run OCR on this page to look up Japanese text.'),
+        ),
+      );
+      return;
+    }
+    await _openJitenPassages(context, passages.toList());
+  }
+
+  static Future<void> _openJitenPassages(
+    BuildContext context,
+    List<String> passages, {
+    int offset = 0,
+  }) async {
+    if (_jitenLookupOpen || !context.mounted) return;
+    _jitenLookupOpen = true;
+    try {
+      await showJitenReaderLookup(
+        context,
+        surface: JitenSurface.manga,
+        passages: passages,
+        offset: offset,
+      );
+    } finally {
+      _jitenLookupOpen = false;
+    }
   }
 
   static void _activateGlobalHit(_GlobalOcrHit hit) {
@@ -942,6 +1006,8 @@ class ReaderOcrController extends ChangeNotifier {
     ReaderOcrState.activeTextOpacity.addListener(_appearanceChanged);
     ReaderOcrState.activeBackgroundOpacity.addListener(_appearanceChanged);
     ReaderOcrState.outlineVisible.addListener(_appearanceChanged);
+    _jiten.addListener(_jitenChanged);
+    _jiten.vocabularyRevision.addListener(_jitenChanged);
     ReaderOcrState._controllers.add(this);
     unawaited(ReaderOcrState.initialize());
   }
@@ -965,6 +1031,39 @@ class ReaderOcrController extends ChangeNotifier {
   bool _loading = false;
   bool _disposed = false;
   String? _prefetchedLookupKey;
+  final _jiten = JitenReaderSettings.instance;
+  List<String> _jitenSentences = const [];
+  Map<String, List<JitenWord>> _jitenWords = const {};
+  Timer? _jitenParseTimer;
+
+  void _jitenChanged() {
+    _jitenParseTimer?.cancel();
+    _jitenSentences = const [];
+    _jitenWords = const {};
+    notifyListeners();
+  }
+
+  void _parseVisibleBubbles(List<_PaintedOcrBlock> blocks) {
+    if (!ReaderOcrState.jitenEnabled) return;
+    final sentences = blocks
+        .map((item) => orderedBlockSentence(item.block))
+        .where(hasJitenText)
+        .toSet()
+        .toList();
+    if (listEquals(sentences, _jitenSentences)) return;
+    _jitenParseTimer?.cancel();
+    _jitenSentences = sentences;
+    _jitenParseTimer = Timer(const Duration(milliseconds: 120), () async {
+      try {
+        final words = await _jiten.parse(JitenSurface.manga, sentences);
+        if (_disposed || !identical(sentences, _jitenSentences)) return;
+        _jitenWords = Map.fromIterables(sentences, words);
+        notifyListeners();
+      } catch (_) {
+        // Leave the OCR bubble usable while Jiten is unavailable.
+      }
+    });
+  }
 
   bool get enabled => ReaderOcrState.enabled.value;
 
@@ -1004,6 +1103,7 @@ class ReaderOcrController extends ChangeNotifier {
   }
 
   static Future<_ReaderOcrPage> _preload(UChapDataPreload data) async {
+    await JitenReaderSettings.instance.initialize();
     final manga = data.chapter?.manga.value;
     final source = manga?.sourceId == null
         ? null
@@ -1025,10 +1125,18 @@ class ReaderOcrController extends ChangeNotifier {
     final useMokuroWebsiteOcr = values[1] as bool;
     final profile = values[2] as DictionaryProfile;
     final sourceName = source?.name ?? manga?.source ?? '';
-    final language = profileOcrLanguage(profile.languageCode);
+    final profileLanguage =
+        ReaderOcrState.jitenEnabled &&
+            isProfileOcrAllowed(
+              sourceLanguage: sourceLanguage,
+              profileLanguage: 'ja',
+            )
+        ? 'ja'
+        : profile.languageCode;
+    final language = profileOcrLanguage(profileLanguage);
     final ocrAllowed = isProfileOcrAllowed(
       sourceLanguage: sourceLanguage,
-      profileLanguage: profile.languageCode,
+      profileLanguage: profileLanguage,
     );
     // The whole page is read, also for a cropped page or half of a spread:
     // the boxes are drawn where the whole page lies on screen.
@@ -1110,21 +1218,26 @@ class ReaderOcrController extends ChangeNotifier {
       paintedBlocks.add(
         _PaintedOcrBlock(block: block, rect: rect, lineBoxes: lineBoxes),
       );
+      final sentence = orderedBlockSentence(block);
+      final jitenWords = _jitenWords[sentence] ?? const <JitenWord>[];
+      final iPlusOne = _jiten.highlightIPlusOne;
       if (lineBoxes.isEmpty) {
         _paintOcrBox(
           canvas: canvas,
           rect: rect,
-          text: orderedBlockSentence(block),
+          text: sentence,
           vertical: block.vertical,
           lineCount: block.lines.length,
           active: active,
           boxOpacity: boxOpacity,
           activeTextOpacity: activeTextOpacity,
           activeBackgroundOpacity: activeBackgroundOpacity,
+          jitenWords: jitenWords,
+          iPlusOne: iPlusOne,
           highlight: active
               ? _lineHighlightFor(
                   lineStart: 0,
-                  lineLength: orderedBlockSentence(block).length,
+                  lineLength: sentence.length,
                   rect: rect,
                   vertical: block.vertical,
                 )
@@ -1151,6 +1264,9 @@ class ReaderOcrController extends ChangeNotifier {
           rotation: lineBox.rotation,
           singleLine: true,
           cellEdges: lineBox.cellEdges,
+          jitenWords: jitenWords,
+          jitenStart: toOrderedOffset(block, lineBox.rawStart),
+          iPlusOne: iPlusOne,
           highlight: active
               ? _lineHighlightFor(
                   lineStart: lineStart,
@@ -1168,6 +1284,7 @@ class ReaderOcrController extends ChangeNotifier {
       }
     }
     _paintedBlocks = paintedBlocks;
+    _parseVisibleBubbles(paintedBlocks);
   }
 
   Future<bool> handleTap(BuildContext context, Offset localPosition) async {
@@ -1296,7 +1413,10 @@ class ReaderOcrController extends ChangeNotifier {
 
   void _prefetchHit(_OcrTapHit hit) {
     final ordered = orderedBlockSentence(hit.block);
-    if (ordered.isEmpty) return;
+    if (ordered.isEmpty ||
+        (ReaderOcrState.jitenEnabled && hasJitenText(ordered))) {
+      return;
+    }
     final orderedOffset = toOrderedOffset(
       hit.block,
       hit.rawOffset,
@@ -1378,6 +1498,14 @@ class ReaderOcrController extends ChangeNotifier {
       block,
       rawOffset,
     ).clamp(0, ordered.length - 1);
+    if (ReaderOcrState.jitenEnabled && hasJitenText(ordered)) {
+      if (context.mounted) {
+        await ReaderOcrState._openJitenPassages(context, [
+          ordered,
+        ], offset: orderedOffset);
+      }
+      return true;
+    }
     if (!_isLookupStartChar(ordered[orderedOffset])) {
       if (triggeredByHover) {
         ReaderOcrState._dismissHoverPopup();
@@ -1490,6 +1618,9 @@ class ReaderOcrController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _jiten.removeListener(_jitenChanged);
+    _jiten.vocabularyRevision.removeListener(_jitenChanged);
+    _jitenParseTimer?.cancel();
     _disposed = true;
     ReaderOcrState.enabled.removeListener(_enabledChanged);
     ReaderOcrState.boxOpacity.removeListener(_appearanceChanged);
@@ -1656,6 +1787,9 @@ class ReaderOcrController extends ChangeNotifier {
     bool singleLine = false,
     int lineCount = 1,
     List<double>? cellEdges,
+    List<JitenWord> jitenWords = const [],
+    int jitenStart = 0,
+    bool iPlusOne = false,
   }) {
     if (text.isEmpty) return;
     final contentOpacity = readerOcrContentOpacities(
@@ -1685,8 +1819,17 @@ class ReaderOcrController extends ChangeNotifier {
         Paint()..color = _highlightColor.withValues(alpha: 0.45),
       );
     }
+    final edges = cellEdges ?? readerOcrCellEdges(text.length, null);
+    paintJitenOcrMarks(
+      canvas,
+      rect: rect,
+      edges: edges,
+      textStart: jitenStart,
+      vertical: vertical,
+      words: jitenWords,
+      iPlusOne: iPlusOne,
+    );
     if (contentOpacity.text > 0) {
-      final edges = cellEdges ?? readerOcrCellEdges(text.length, null);
       if (vertical) {
         _paintVerticalText(canvas, rect, text, contentOpacity.text, edges);
       } else if (singleLine) {
@@ -1901,8 +2044,11 @@ class ReaderOcrController extends ChangeNotifier {
   ) {
     if (block.lineGeometries.length != block.lines.length) return const [];
     final boxes = <_OcrLineBox>[];
+    var rawStart = 0;
     for (var index = 0; index < block.lines.length; index++) {
       final line = block.lines[index];
+      final lineStart = rawStart;
+      rawStart += line.length;
       if (line.trim().isEmpty) continue;
       final geo = block.lineGeometries[index];
       final rect = _normalizedRect(
@@ -1919,6 +2065,7 @@ class ReaderOcrController extends ChangeNotifier {
       boxes.add(
         _OcrLineBox(
           text: line,
+          rawStart: lineStart,
           rect: rect,
           vertical: vertical,
           rotation: geo.rotation,
@@ -2232,6 +2379,7 @@ Rect readerOcrScaledBlockRect({
 class _OcrLineBox {
   const _OcrLineBox({
     required this.text,
+    required this.rawStart,
     required this.rect,
     required this.vertical,
     required this.rotation,
@@ -2239,6 +2387,7 @@ class _OcrLineBox {
   });
 
   final String text;
+  final int rawStart;
   final Rect rect;
   final bool vertical;
   final double rotation;

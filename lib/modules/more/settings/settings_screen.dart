@@ -158,6 +158,12 @@ class SettingsScreen extends StatelessWidget {
                   icon: Symbols.playlist_add_rounded,
                   onTap: () => context.push('/renshuuSettings'),
                 ),
+                ListTileWidget(
+                  title: 'Jiten Reader',
+                  subtitle: 'Dictionary popups and vocabulary colors in EPUBs',
+                  icon: Symbols.menu_book_rounded,
+                  onTap: () => context.push('/jitenReaderSettings'),
+                ),
               ],
             ),
             ShioriSettingsGroup(

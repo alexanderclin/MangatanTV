@@ -899,6 +899,10 @@ class _MangaChapterPageGalleryState
                   onStatsPressed: showStatsSheet,
                   onDictionarySearchPressed: () {
                     ReaderOcrState.dismissActiveLookup();
+                    if (ReaderOcrState.jitenEnabled) {
+                      unawaited(ReaderOcrState.openJitenPage(context));
+                      return;
+                    }
                     unawaited(
                       showDialog<void>(
                         context: context,

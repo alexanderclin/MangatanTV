@@ -534,7 +534,8 @@ class _ZoneGestureDetectorState extends State<_ZoneGestureDetector> {
             event.position,
             event.buttons,
           );
-          final lookup = ReaderOcrState.lookupOnHover.value
+          final lookup =
+              ReaderOcrState.jitenEnabled || ReaderOcrState.lookupOnHover.value
               ? primary
               : readerLookupTriggerMatchesPointer(
                   ReaderLookupTriggerState.trigger.value,

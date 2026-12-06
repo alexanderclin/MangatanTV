@@ -1,0 +1,136 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:mangayomi/services/mining/jiten_reader_service.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('opt-in mode keeps the Jiten key on the native API bridge', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final settings = JitenReaderSettings.instance;
+    final requests = <http.Request>[];
+
+    await http.runWithClient(
+      () async {
+        await settings.initialize();
+        expect(settings.enabled, isFalse);
+        await settings.connect('test-key');
+        expect(settings.connected, isTrue);
+        expect(
+          requests.single.url.toString(),
+          'https://api.jiten.moe/api/reader/ping',
+        );
+        expect(
+          (await settings.handleReaderRequest({
+            'method': 'POST',
+            'path': '/api/reader/parse',
+          }))['status'],
+          401,
+        );
+
+        await settings.setEnabled(true);
+        expect(settings.enabledFor(JitenSurface.manga), isFalse);
+        await settings.setEnabled(true, surface: JitenSurface.manga);
+        expect(settings.enabledFor(JitenSurface.manga), isTrue);
+        expect(settings.enabledFor(JitenSurface.anime), isFalse);
+        for (final path in [
+          'https://example.com/api/reader/parse',
+          '/api/reader/parse?redirect=https://example.com',
+          '/api/user/delete-account',
+        ]) {
+          expect(
+            (await settings.handleReaderRequest({
+              'method': 'POST',
+              'path': path,
+            }))['status'],
+            400,
+          );
+        }
+        expect(requests, hasLength(1));
+
+        final answer = await settings.handleReaderRequest({
+          'method': 'POST',
+          'path': '/api/reader/parse',
+          'body': jsonEncode({
+            'text': ['猫'],
+          }),
+        });
+        expect(answer['status'], 200);
+        expect(answer.toString(), isNot(contains('test-key')));
+        expect(requests.last.headers['authorization'], 'ApiKey test-key');
+        expect(requests.last.followRedirects, isFalse);
+        expect(jsonDecode(requests.last.body), {
+          'text': ['猫'],
+        });
+
+        final words = await settings.parse(JitenSurface.manga, ['🤍猫を見た']);
+        expect(words.single.map((word) => (word.start, word.end, word.isNew)), [
+          (2, 3, true),
+          (4, 6, false),
+        ]);
+        final count = requests.length;
+        await settings.parse(JitenSurface.manga, ['🤍猫を見た']);
+        expect(await settings.parse(JitenSurface.anime, ['猫']), [
+          <JitenWord>[],
+        ]);
+        expect(requests, hasLength(count));
+
+        final revision = settings.vocabularyRevision.value;
+        await settings.handleReaderRequest({
+          'method': 'POST',
+          'path': '/api/srs/review',
+          'body': '{}',
+        }, surface: JitenSurface.manga);
+        expect(settings.vocabularyRevision.value, revision + 1);
+        await settings.parse(JitenSurface.manga, ['🤍猫を見た']);
+        expect(requests, hasLength(count + 2));
+
+        await settings.disconnect();
+        expect(settings.enabled, isFalse);
+        expect(settings.connected, isFalse);
+      },
+      () => MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/reader/parse' &&
+            request.body.contains('🤍')) {
+          return http.Response(
+            jsonEncode({
+              'tokens': [
+                [
+                  {'start': 2, 'end': 3, 'wordId': 1, 'readingIndex': 0},
+                  {'start': 4, 'end': 6, 'wordId': 2, 'readingIndex': 0},
+                  {'start': 99, 'end': 100, 'wordId': 1, 'readingIndex': 0},
+                ],
+              ],
+              'vocabulary': [
+                {
+                  'wordId': 1,
+                  'readingIndex': 0,
+                  'knownState': [0],
+                },
+                {
+                  'wordId': 2,
+                  'readingIndex': 0,
+                  'knownState': [1],
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+  });
+
+  test('detects text that Jiten can parse', () {
+    expect(hasJitenText('The cat returns.'), isFalse);
+    expect(hasJitenText('猫が帰ってきた。'), isTrue);
+    expect(hasJitenText('風'), isTrue);
+  });
+}

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_html/flutter_html.dart';
@@ -24,6 +25,7 @@ import 'package:mangayomi/services/get_html_content.dart';
 import 'package:mangayomi/services/mining/mining_models.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
 import 'package:mangayomi/services/mining/dictionary_profile_resolver.dart';
+import 'package:mangayomi/services/mining/jiten_reader_service.dart';
 import 'package:mangayomi/services/sync/chimahon_novel_progress_adapter.dart';
 import 'package:mangayomi/src/rust/api/epub.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
@@ -339,6 +341,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
   bool _hoveringPopup = false;
   Offset? _pendingPointer;
   bool _pointerForwarding = false;
+  final _jitenReader = JitenReaderSettings.instance;
 
   String? get _chapterHref {
     if (isEpubNavigationChapter(widget.chapter)) return null;
@@ -364,7 +367,16 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
       _handleLookupPreferencesChanged,
     );
     ReaderOcrState.lookupOnHover.addListener(_handleLookupPreferencesChanged);
+    _jitenReader.addListener(_handleJitenReaderChanged);
     unawaited(_prepareBundle());
+  }
+
+  void _handleJitenReaderChanged() {
+    if (_bundle == null || _isPreparing) return;
+    _dictionaryGeneration++;
+    _cancelHoverDismiss();
+    DictionaryLookupPopup.dismissActive();
+    unawaited(_reloadAtCurrentPosition());
   }
 
   void _handleLookupPreferencesChanged() {
@@ -429,6 +441,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
       await Future.wait([
         ReaderLookupTriggerState.initialize(),
         ReaderOcrState.initialize(),
+        _jitenReader.initialize(),
       ]);
       _lookupTrigger = ReaderLookupTriggerState.trigger.value;
       _additionalLeftClick = ReaderLookupTriggerState.additionalLeftClick.value;
@@ -525,6 +538,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
       lookupTrigger: _lookupTrigger,
       additionalLeftClick: isDesktop && _additionalLeftClick,
       lookupOnHover: _lookupOnHover,
+      jitenReaderEnabled: _jitenReader.enabled,
       chapterHref: _chapterHref,
       resourceUrlFor: source?.relativeUrlFor,
       customFontUrl: source?.customFontUrl,
@@ -533,6 +547,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
 
   @override
   void dispose() {
+    _jitenReader.removeListener(_handleJitenReaderChanged);
     ReaderLookupTriggerState.trigger.removeListener(
       _handleLookupPreferencesChanged,
     );
@@ -550,7 +565,24 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
     super.dispose();
   }
 
-  void _registerHandlers(InAppWebViewController controller) {
+  void _registerHandlers(InAppWebViewController controller, Uri documentUri) {
+    final useJitenReader = _jitenReader.enabled;
+    if (useJitenReader) {
+      controller.addJavaScriptHandler(
+        handlerName: 'jitenReaderRequest',
+        callback: (JavaScriptHandlerFunctionData data) async {
+          final requestUri = Uri.tryParse(data.requestUrl.toString());
+          if (!mounted ||
+              !identical(_webView, controller) ||
+              !data.isMainFrame ||
+              requestUri == null ||
+              !_sameReaderDocument(requestUri, documentUri)) {
+            return null;
+          }
+          return _jitenReader.handleReaderRequest(data.args.firstOrNull);
+        },
+      );
+    }
     controller.addJavaScriptHandler(
       handlerName: 'readerProgress',
       callback: (arguments) {
@@ -590,6 +622,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
             ),
           );
         }
+        if (useJitenReader) unawaited(_startJitenReader(controller));
       },
     );
     controller.addJavaScriptHandler(
@@ -622,6 +655,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
     controller.addJavaScriptHandler(
       handlerName: 'readerPrefetch',
       callback: (arguments) {
+        if (useJitenReader) return false;
         final data = _firstMap(arguments);
         final text = data?['text']?.toString().trim() ?? '';
         if (text.isEmpty || text == _prefetchedLookupText) return false;
@@ -656,6 +690,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
     controller.addJavaScriptHandler(
       handlerName: 'readerDictionary',
       callback: (arguments) async {
+        if (useJitenReader) return;
         final data = _firstMap(arguments);
         if (data != null) await _showDictionary(data);
       },
@@ -690,6 +725,38 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
         if (href.isNotEmpty) await _handleLink(href);
       },
     );
+  }
+
+  Future<void> _startJitenReader(InAppWebViewController controller) async {
+    try {
+      final script = await rootBundle.loadString(
+        'assets/jiten_reader/reader.js',
+      );
+      if (!mounted ||
+          !identical(_webView, controller) ||
+          !_jitenReader.enabled) {
+        return;
+      }
+      await controller.evaluateJavascript(source: script);
+      if (!mounted || !identical(_webView, controller)) return;
+      final result = await controller.callAsyncJavaScript(
+        functionBody:
+            'await window.startMangatanJitenReader(highlight); return true;',
+        arguments: {'highlight': _jitenReader.highlightIPlusOne},
+      );
+      if (result?.value != true) {
+        throw StateError('Jiten Reader could not start.');
+      }
+    } catch (_) {
+      if (!mounted || !identical(_webView, controller)) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not start Jiten Reader. Check Settings → Jiten Reader.',
+          ),
+        ),
+      );
+    }
   }
 
   /// Forwards Flutter's mouse position to the page, keeping at most one
@@ -1004,7 +1071,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
           color: _color(widget.backgroundColor, const Color(0xFF292832)),
           child: MouseRegion(
             opaque: false,
-            onHover: isDesktop
+            onHover: isDesktop && !_jitenReader.enabled
                 ? (event) => _forwardPointer(event.localPosition)
                 : null,
             onExit: isDesktop ? (_) => _handlePointerExit() : null,
@@ -1034,7 +1101,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
                 onWebViewCreated: (controller) {
                   _webView = controller;
                   widget.controller.attach(controller);
-                  _registerHandlers(controller);
+                  _registerHandlers(controller, documentUri);
                 },
                 onLoadStop: (controller, _) {
                   unawaited(
@@ -1322,6 +1389,7 @@ String buildTtsuEpubDocument({
   DictionaryLookupTrigger lookupTrigger = DictionaryLookupTrigger.leftClick,
   bool additionalLeftClick = false,
   bool lookupOnHover = false,
+  bool jitenReaderEnabled = false,
   String? chapterHref,
   String? Function(EpubResource resource)? resourceUrlFor,
   String? customFontUrl,
@@ -1636,6 +1704,7 @@ String buildTtsuEpubDocument({
       const lookupTrigger = $lookupTriggerValue;
       const additionalLeftClick = $additionalLeftClickValue;
       const lookupOnHover = $lookupOnHoverValue;
+      const jitenReaderEnabled = $jitenReaderEnabled;
       const leftClickLookupEnabled = (event) =>
         lookupTrigger === 'leftClick' ||
         (additionalLeftClick &&
@@ -2352,6 +2421,7 @@ String buildTtsuEpubDocument({
         return (fragment.textContent || '').trim();
       };
       const updateSelection = () => {
+        if (jitenReaderEnabled) return;
         if (lookupHighlight) { action.style.display = 'none'; selected = null; return; }
         const selection = window.getSelection(); const text = selectionText(selection);
         if (!text || !selection.rangeCount) { hideAction(); return; }
@@ -2437,6 +2507,7 @@ String buildTtsuEpubDocument({
         return triggerLookupAt(x, y, hit, true);
       };
       const handlePointerAt = (x, y, shiftKey = false) => {
+        if (jitenReaderEnabled) return;
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         lastPointerX = x; lastPointerY = y;
         // The Flutter popup covers the page; the web view may still see the
@@ -2491,6 +2562,7 @@ String buildTtsuEpubDocument({
         return triggered;
       };
       const setShiftLookupActive = (active) => {
+        if (jitenReaderEnabled) return false;
         if (lookupTrigger !== 'shift' || lookupOnHover) return false;
         const wasActive = shiftLookupActive;
         shiftLookupActive = Boolean(active);
@@ -2555,6 +2627,7 @@ String buildTtsuEpubDocument({
           call('readerBack');
           return;
         }
+        if (jitenReaderEnabled) return;
         if (lookupTrigger === 'middleClick' && event.button === 1) {
           event.preventDefault();
           middleLookupActive = true;
@@ -2585,16 +2658,21 @@ String buildTtsuEpubDocument({
           event.stopPropagation();
           return;
         }
+        if (jitenReaderEnabled) return;
         if (lookupTrigger !== 'middleClick' || event.button !== 1) return;
         event.preventDefault();
         event.stopPropagation();
         middleLookupActive = false;
       }, true);
       document.addEventListener('click', (event) => {
-        if (event.target === action) return;
+        if (event.target === action || (jitenReaderEnabled && event.defaultPrevented)) return;
         const selection = window.getSelection(); if (selectionText(selection)) return;
         const link = event.target.closest?.('a[href]');
         if (link) { event.preventDefault(); clearLookup(); const href = link.getAttribute('href') || ''; if (href.startsWith('#')) jumpToFragment(href); else call('readerLink', href); return; }
+        if (jitenReaderEnabled) {
+          call('readerTap', { x: event.clientX, y: event.clientY, width: window.innerWidth, height: window.innerHeight, tapZones });
+          return;
+        }
         const hadActiveLookup = activeLookup != null;
         if (lookupOnHover && (!event.pointerType || event.pointerType === 'mouse')) {
           // Hovering already opened the word under the pointer; a click
