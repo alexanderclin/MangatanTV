@@ -15,14 +15,14 @@
       "developerName": "Mangatan contributors",
       "subtitle": "Read manga, novels, and watch anime",
       "version": "1.3.0",
-      "versionDate": "2026-12-05T17:42:02Z",
+      "versionDate": "2026-12-06T15:40:55Z",
       "versionDescription": "",
-      "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.19/Mangatan-v1.3.0-beta.19-build.242-1c4cb80-ios.ipa",
+      "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.20/Mangatan-v1.3.0-beta.20-build.243-22e28fe-ios.ipa",
       "localizedDescription": "Mangatan is an open-source Flutter app for reading manga and novels, watching anime, and language learning.",
       "iconURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/icons/icon_default.webp",
       "tintColor": "EF4444",
       "category": "entertainment",
-      "size": 183211094,
+      "size": 183335674,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/screenshots/image_0_default.webp",
         "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/screenshots/image_1_default.webp",
@@ -31,10 +31,10 @@
       "versions": [
         {
           "version": "1.3.0",
-          "date": "2026-12-05T17:42:02Z",
+          "date": "2026-12-06T15:40:55Z",
           "localizedDescription": "",
-          "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.19/Mangatan-v1.3.0-beta.19-build.242-1c4cb80-ios.ipa",
-          "size": 183211094
+          "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.20/Mangatan-v1.3.0-beta.20-build.243-22e28fe-ios.ipa",
+          "size": 183335674
         }
       ],
       "appPermissions": {
@@ -122,6 +122,17 @@
       "imageURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/news/update_default.webp",
       "notify": true,
       "url": "https://github.com/alexanderclin/MangatanTV/releases/tag/v1.3.0-beta.19"
+    },
+    {
+      "appID": "com.selxo.mangatan",
+      "title": "1.3.0-beta.20 - 06 Dec",
+      "identifier": "release-1.3.0-beta.20",
+      "caption": "Update for Mangatan now available!",
+      "date": "2026-12-06T15:40:55Z",
+      "tintColor": "EF4444",
+      "imageURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/news/update_default.webp",
+      "notify": true,
+      "url": "https://github.com/alexanderclin/MangatanTV/releases/tag/v1.3.0-beta.20"
     }
   ]
 }
