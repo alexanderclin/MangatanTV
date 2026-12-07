@@ -15,14 +15,14 @@
       "developerName": "Mangatan contributors",
       "subtitle": "Read manga, novels, and watch anime",
       "version": "1.3.0",
-      "versionDate": "2026-12-07T03:12:42Z",
-      "versionDescription": "Jiten Reader i+1 highlights now use diagonal purple and blue stripes inside the existing word mark in manga and video OCR.\r\n",
-      "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.22/Mangatan-v1.3.0-beta.22-build.245-a568a84-ios.ipa",
+      "versionDate": "2026-12-07T04:09:07Z",
+      "versionDescription": "\u2022 Added **Adjust lookup** to Jiten Reader in manga OCR, anime subtitles and frame OCR, and EPUBs.\n\u2022 Move either end of the selection across parser boundaries and choose among Jiten's dictionary entries and readings.\n\u2022 Reviews and **Deck +** use the selected entry and preserve the original sentence. The selection controls and word\u2022list picker support TV remotes.\n",
+      "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.23/Mangatan-v1.3.0-beta.23-build.246-3f25a82-ios.ipa",
       "localizedDescription": "Mangatan is an open-source Flutter app for reading manga and novels, watching anime, and language learning.",
       "iconURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/icons/icon_default.webp",
       "tintColor": "EF4444",
       "category": "entertainment",
-      "size": 183336039,
+      "size": 183338089,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/screenshots/image_0_default.webp",
         "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/screenshots/image_1_default.webp",
@@ -31,10 +31,10 @@
       "versions": [
         {
           "version": "1.3.0",
-          "date": "2026-12-07T03:12:42Z",
-          "localizedDescription": "Jiten Reader i+1 highlights now use diagonal purple and blue stripes inside the existing word mark in manga and video OCR.\r\n",
-          "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.22/Mangatan-v1.3.0-beta.22-build.245-a568a84-ios.ipa",
-          "size": 183336039
+          "date": "2026-12-07T04:09:07Z",
+          "localizedDescription": "\u2022 Added **Adjust lookup** to Jiten Reader in manga OCR, anime subtitles and frame OCR, and EPUBs.\n\u2022 Move either end of the selection across parser boundaries and choose among Jiten's dictionary entries and readings.\n\u2022 Reviews and **Deck +** use the selected entry and preserve the original sentence. The selection controls and word\u2022list picker support TV remotes.\n",
+          "downloadURL": "https://github.com/alexanderclin/MangatanTV/releases/download/v1.3.0-beta.23/Mangatan-v1.3.0-beta.23-build.246-3f25a82-ios.ipa",
+          "size": 183338089
         }
       ],
       "appPermissions": {
@@ -155,6 +155,17 @@
       "imageURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/news/update_default.webp",
       "notify": true,
       "url": "https://github.com/alexanderclin/MangatanTV/releases/tag/v1.3.0-beta.22"
+    },
+    {
+      "appID": "com.selxo.mangatan",
+      "title": "1.3.0-beta.23 - 07 Dec",
+      "identifier": "release-1.3.0-beta.23",
+      "caption": "Update for Mangatan now available!",
+      "date": "2026-12-07T04:09:07Z",
+      "tintColor": "EF4444",
+      "imageURL": "https://raw.githubusercontent.com/alexanderclin/MangatanTV/refs/heads/main/repo/images/news/update_default.webp",
+      "notify": true,
+      "url": "https://github.com/alexanderclin/MangatanTV/releases/tag/v1.3.0-beta.23"
     }
   ]
 }
