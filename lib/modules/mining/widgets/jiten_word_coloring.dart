@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:mangayomi/services/mining/jiten_reader_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -161,12 +162,16 @@ void paintJitenOcrMarks(
             (to - from) * rect.width,
             2,
           );
+    final paint = Paint()..color = color;
     if (oneUnknown && word.isNew) {
-      canvas.drawRect(
-        mark.inflate(2),
-        Paint()..color = jitenIPlusOneColor.withValues(alpha: 0.6),
+      paint.shader = ui.Gradient.linear(
+        mark.topLeft,
+        mark.topLeft + const Offset(3, 3),
+        [color, color, jitenIPlusOneColor, jitenIPlusOneColor],
+        const [0, 0.5, 0.5, 1],
+        ui.TileMode.repeated,
       );
     }
-    canvas.drawRect(mark, Paint()..color = color);
+    canvas.drawRect(mark, paint);
   }
 }

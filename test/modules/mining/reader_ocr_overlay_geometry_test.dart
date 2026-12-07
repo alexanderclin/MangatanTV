@@ -1,11 +1,61 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/modules/mining/reader_lookup_trigger.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_word_coloring.dart';
 import 'package:mangayomi/modules/mining/widgets/reader_ocr_overlay.dart';
+import 'package:mangayomi/services/mining/jiten_reader_service.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
 
 void main() {
+  test('Jiten i+1 stripes stay within the solid OCR mark', () async {
+    Future<Map<int, ui.Color>> render({
+      required bool vertical,
+      required bool iPlusOne,
+    }) async {
+      const size = 32;
+      final recorder = ui.PictureRecorder();
+      paintJitenOcrMarks(
+        ui.Canvas(recorder),
+        rect: const ui.Rect.fromLTWH(4, 4, 24, 24),
+        edges: const [0, 1],
+        textStart: 0,
+        vertical: vertical,
+        words: const [
+          JitenWord(0, 1, {0}),
+        ],
+        iPlusOne: iPlusOne,
+      );
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(size, size);
+      picture.dispose();
+      final pixels = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      image.dispose();
+      return {
+        for (var i = 0; i < pixels.lengthInBytes; i += 4)
+          if (pixels.getUint8(i + 3) > 0)
+            i: ui.Color.fromARGB(
+              pixels.getUint8(i + 3),
+              pixels.getUint8(i),
+              pixels.getUint8(i + 1),
+              pixels.getUint8(i + 2),
+            ),
+      };
+    }
+
+    for (final vertical in [false, true]) {
+      final solid = await render(vertical: vertical, iPlusOne: false);
+      final striped = await render(vertical: vertical, iPlusOne: true);
+      expect(solid.values.toSet(), {jitenNewColor});
+      expect(striped.keys, orderedEquals(solid.keys));
+      expect(striped.values, containsAll([jitenNewColor, jitenIPlusOneColor]));
+    }
+  });
+
   test('matches Chimahon OCR opacity defaults', () {
     expect(MiningPreferences.defaultOcrBackgroundOpacity, 0.0);
     expect(MiningPreferences.defaultOcrTextOpacity, 1.0);
