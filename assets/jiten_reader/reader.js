@@ -5568,6 +5568,8 @@ class Popup {
         this.renderNodes();
         (0,_shared_messages_receiving_on_broadcast_message__WEBPACK_IMPORTED_MODULE_12__.onBroadcastMessage)('cardStateUpdated', (wordId, readingIndex) => {
             setTimeout(() => {
+                if (this._card?.wordId !== wordId || this._card.readingIndex !== readingIndex)
+                    return;
                 this._card = _integration_registry__WEBPACK_IMPORTED_MODULE_18__.Registry.getCard(wordId, readingIndex);
                 if (this._skipHideForCard === `${wordId}/${readingIndex}`) {
                     this._skipHideForCard = undefined;
@@ -6180,7 +6182,13 @@ class Popup {
             id: 'meta',
             class: 'subsection',
             children: [this.getPitchAccentBlock(card), this.getFrequencyBlock(card)].filter((block) => block !== null),
-        }), ...this.getDeckMembershipBlock(card));
+        }), ...this.getDeckMembershipBlock(card), (0,_shared_dom_create_element__WEBPACK_IMPORTED_MODULE_2__.createElement)('button', {
+            attributes: { type: 'button' },
+            innerText: 'Adjust lookup',
+            handler: () => document.dispatchEvent(new CustomEvent('mangatan-jiten-adjust', {
+                detail: { word: this._cardContext, sentence: this._sentence },
+            })),
+        }));
     }
     groupDecksByType(card) {
         const groups = new Map();
@@ -8644,6 +8652,18 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _shared_configuration_get_configuration__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(24);
 /* harmony import */ var _shared_dom_display_toast__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(10);
 /* harmony import */ var _shared_messages_receiving_receive_background_message__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(40);
+/* harmony import */ var _shared_jiten_get_card_state__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(115);
+/* harmony import */ var _shared_jiten_types__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(8);
+/* harmony import */ var _shared_messages_background_add_to_study_deck_command__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(63);
+/* harmony import */ var _shared_messages_background_update_card_state_command__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(68);
+/* harmony import */ var _shared_format_sentence__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(61);
+/* harmony import */ var _reader_apps_integration_word_surface_form__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(49);
+
+
+
+
+
+
 
 
 
@@ -8708,16 +8728,23 @@ class QuoteParser extends EpubParser {
 }
 let quoteParser;
 let activeWord;
+let parsedQuote;
 function quoteWords() {
     return Array.from(document.querySelectorAll('#reader-content .jiten-word[ajb]:not(.unparsed)'));
 }
-function wordStart(word) {
+function baseText(contents) {
+    contents.querySelectorAll('rt, rp, .mangatan-logical-marker').forEach((annotation) => annotation.remove());
+    return contents.textContent ?? '';
+}
+function wordRange(word, root) {
     const range = document.createRange();
-    range.selectNodeContents(document.getElementById('reader-content'));
+    range.selectNodeContents(root);
     range.setEndBefore(word);
-    const contents = range.cloneContents();
-    contents.querySelectorAll('rt, rp').forEach((annotation) => annotation.remove());
-    return contents.textContent.length;
+    const start = baseText(range.cloneContents());
+    return [start.length, start.length + baseText(word.cloneNode(true)).length];
+}
+function wordStart(word) {
+    return wordRange(word, document.getElementById('reader-content'))[0];
 }
 function openQuoteWord(word) {
     if (!word)
@@ -8726,15 +8753,13 @@ function openQuoteWord(word) {
     word.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const quote = document.getElementById('reader-content');
     _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.popupManager.touch(word, new MouseEvent('click'), quote.dataset.text);
-    const start = wordStart(word);
-    const surface = word.cloneNode(true);
-    surface.querySelectorAll('rt, rp').forEach((annotation) => annotation.remove());
-    return [start, start + surface.textContent.length];
+    return wordRange(word, quote);
 }
 window.setMangatanJitenQuote = async (text, offset) => {
     const quote = document.getElementById('reader-content');
     quote.dataset.text = text;
     quote.textContent = text;
+    parsedQuote = undefined;
     activeWord = undefined;
     await quoteParser.parse(quote);
     const words = quoteWords();
@@ -8742,10 +8767,88 @@ window.setMangatanJitenQuote = async (text, offset) => {
     return openQuoteWord(words[index < 0 ? words.length - 1 : Math.max(0, index - 1)]);
 };
 window.moveMangatanJitenQuote = (delta) => {
+    if (parsedQuote && activeWord) {
+        const quote = document.getElementById('reader-content');
+        const [start, end] = wordRange(activeWord, quote);
+        const correction = document.createDocumentFragment();
+        correction.append(...quote.childNodes);
+        quote.append(parsedQuote);
+        const words = quoteWords();
+        const neighbor = delta < 0
+            ? words.reverse().find((word) => wordRange(word, quote)[1] <= start)
+            : words.find((word) => wordStart(word) >= end);
+        if (!neighbor) {
+            parsedQuote.append(...quote.childNodes);
+            quote.append(correction);
+            return openQuoteWord(activeWord);
+        }
+        parsedQuote = undefined;
+        return openQuoteWord(neighbor);
+    }
     const words = quoteWords();
     const index = activeWord ? words.indexOf(activeWord) : -1;
     return openQuoteWord(words[Math.min(words.length - 1, Math.max(0, index + delta))]);
 };
+window.getMangatanJitenQuoteSelection = () => {
+    const quote = document.getElementById('reader-content');
+    return activeWord && quote.contains(activeWord) ? wordRange(activeWord, quote) : null;
+};
+window.openMangatanJitenSearchResult = async (entry, start, end) => {
+    const quote = document.getElementById('reader-content');
+    const text = quote.dataset.text;
+    if (!Number.isInteger(start) || !Number.isInteger(end) ||
+        start < 0 || end <= start || end > text.length)
+        return null;
+    const { states, deckIds } = await (0,_shared_jiten_get_card_state__WEBPACK_IMPORTED_MODULE_21__.getCardState)(entry.wordId, entry.readingIndex, {
+        failFastOnRateLimit: true,
+    });
+    if (quote.dataset.text !== text)
+        return null;
+    const card = { ...entry, cardState: states, deckIds, pitchAccents: [] };
+    const word = document.createElement('span');
+    word.classList.add('jiten-word', ...states);
+    word.setAttribute('ajb', 'true');
+    word.setAttribute('wordId', String(card.wordId));
+    word.setAttribute('readingIndex', String(card.readingIndex));
+    word.textContent = text.slice(start, end);
+    _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.addCard(card, word);
+    _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.wordEventDelegator.setSentence(word, text);
+    if (!parsedQuote) {
+        parsedQuote = document.createDocumentFragment();
+        parsedQuote.append(...quote.childNodes);
+    }
+    quote.replaceChildren(text.slice(0, start), word, text.slice(end));
+    return openQuoteWord(word);
+};
+function handleAdjustLookup(event, lookupMode) {
+    const { word, sentence } = event.detail;
+    const chapter = document.getElementById('reader-content');
+    if (!(word instanceof HTMLElement) || !chapter.contains(word))
+        return;
+    const block = lookupMode ? chapter : word.closest(blockSelector) ?? chapter;
+    let [start, end] = wordRange(word, block);
+    let text = lookupMode ? chapter.dataset.text : baseText(block.cloneNode(true));
+    if (!lookupMode) {
+        const sentenceStart = sentence ? text.lastIndexOf(sentence, start) : -1;
+        if (sentence && sentenceStart >= 0 && end <= sentenceStart + sentence.length) {
+            text = sentence;
+            start -= sentenceStart;
+            end -= sentenceStart;
+        }
+        else {
+            const boundary = /[。！？!?\n]/g;
+            const stops = Array.from(text.matchAll(boundary), (match) => match.index + 1);
+            const before = stops.filter((stop) => stop <= start).pop() ?? 0;
+            const after = stops.find((stop) => stop >= end) ?? text.length;
+            text = text.slice(before, after);
+            start -= before;
+            end -= before;
+        }
+    }
+    if (start >= end || end > text.length)
+        return;
+    void window.flutter_inappwebview.callHandler('jitenAdjustLookup', { text, start, end });
+}
 window.reviewMangatanJitenQuote = (rating) => {
     const event = new MouseEvent('click');
     switch (rating) {
@@ -8754,6 +8857,34 @@ window.reviewMangatanJitenQuote = (rating) => {
         case 'good': return _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.events.emit('jitenReviewOkay', event);
         case 'easy': return _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.events.emit('jitenReviewEasy', event);
     }
+};
+window.getMangatanJitenWordLists = async () => {
+    const card = activeWord && _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.getCardFromElement(activeWord);
+    if (!card || card.cardState.includes(_shared_jiten_types__WEBPACK_IMPORTED_MODULE_22__.JitenCardState.REDUNDANT))
+        return null;
+    const wordLists = (await new _shared_messages_background_fetch_study_decks_command__WEBPACK_IMPORTED_MODULE_17__.FetchStudyDecksCommand().call())
+        .filter((deck) => deck.deckType === _shared_jiten_types__WEBPACK_IMPORTED_MODULE_22__.StudyDeckType.STATIC_WORD_LIST);
+    return {
+        wordId: card.wordId,
+        readingIndex: card.readingIndex,
+        decks: wordLists.map(({ userStudyDeckId, name }) => ({
+            id: userStudyDeckId,
+            name,
+            added: card.deckIds.includes(userStudyDeckId),
+        })),
+    };
+};
+window.addMangatanJitenQuoteToDeck = async (deckId, wordId, readingIndex) => {
+    const card = activeWord && _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.getCardFromElement(activeWord);
+    if (!activeWord || !card || card.wordId !== wordId || card.readingIndex !== readingIndex ||
+        card.deckIds.includes(deckId) || card.cardState.includes(_shared_jiten_types__WEBPACK_IMPORTED_MODULE_22__.JitenCardState.REDUNDANT))
+        return false;
+    const text = document.getElementById('reader-content').dataset.text;
+    const sentence = (0,_shared_format_sentence__WEBPACK_IMPORTED_MODULE_25__.formatSentenceWithMarkers)(text, (0,_reader_apps_integration_word_surface_form__WEBPACK_IMPORTED_MODULE_26__.getWordSurfaceForm)(activeWord));
+    await new _shared_messages_background_add_to_study_deck_command__WEBPACK_IMPORTED_MODULE_23__.AddToStudyDeckCommand(deckId, wordId, readingIndex, sentence, document.title).call();
+    _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.updateCard(wordId, readingIndex, card.cardState, [...card.deckIds, deckId]);
+    new _shared_messages_background_update_card_state_command__WEBPACK_IMPORTED_MODULE_24__.UpdateCardStateCommand(wordId, readingIndex).send();
+    return true;
 };
 window.startMangatanJitenReader = async (markIPlusOne, lookupMode = false) => {
     if (started)
@@ -8770,6 +8901,7 @@ window.startMangatanJitenReader = async (markIPlusOne, lookupMode = false) => {
     _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.textHighlighterOptions.newStates = await (0,_shared_configuration_get_configuration__WEBPACK_IMPORTED_MODULE_18__.getConfiguration)('newStates');
     _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.popupManager = new _reader_apps_popup_popup_manager__WEBPACK_IMPORTED_MODULE_4__.PopupManager();
     _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.wordEventDelegator.initialise();
+    document.addEventListener('mangatan-jiten-adjust', (event) => handleAdjustLookup(event, lookupMode));
     (0,_shared_messages_receiving_receive_background_message__WEBPACK_IMPORTED_MODULE_20__.receiveBackgroundMessage)('toast', _shared_dom_display_toast__WEBPACK_IMPORTED_MODULE_19__.displayToast);
     (0,_shared_messages_receiving_on_broadcast_message__WEBPACK_IMPORTED_MODULE_16__.onBroadcastMessage)('cardStateUpdated', (wordId, readingIndex, state, deckIds) => {
         _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.updateCard(wordId, readingIndex, state, deckIds);

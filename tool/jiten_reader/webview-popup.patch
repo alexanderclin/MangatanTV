@@ -1,9 +1,22 @@
 diff --git a/src/apps/popup/popup.ts b/src/apps/popup/popup.ts
 --- a/src/apps/popup/popup.ts
 +++ b/src/apps/popup/popup.ts
-@@ -395,3 +395,5 @@ export class Popup {
+@@ -159,2 +159,3 @@ export class Popup {
+       setTimeout(() => {
++        if (this._card?.wordId !== wordId || this._card.readingIndex !== readingIndex) return;
+         this._card = Registry.getCard(wordId, readingIndex);
+@@ -396,2 +397,4 @@ export class Popup {
    private setPosition(): void {
 +    if (!this._cardContext?.getClientRects().length) return;
 +
      const clamp = (value: number, min: number, max: number): number =>
-       Math.min(Math.max(value, min), max);
+@@ -1042,2 +1045,9 @@ export class Popup {
+       ...this.getDeckMembershipBlock(card),
++      createElement('button', {
++        attributes: { type: 'button' },
++        innerText: 'Adjust lookup',
++        handler: () => document.dispatchEvent(new CustomEvent('mangatan-jiten-adjust', {
++          detail: { word: this._cardContext, sentence: this._sentence },
++        })),
++      }),
+     );

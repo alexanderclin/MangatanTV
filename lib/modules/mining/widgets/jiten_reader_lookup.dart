@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_adjust_lookup.dart';
 import 'package:mangayomi/services/http/m_client.dart' show webViewEnvironment;
 import 'package:mangayomi/services/mining/jiten_reader_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ Future<bool?> showJitenReaderLookup(
   required JitenSurface surface,
   required List<String> passages,
   int offset = 0,
+  JitenSelection? initialSelection,
   bool withResume = false,
   void Function(String, int, int)? onHighlight,
 }) => showDialog<bool>(
@@ -22,6 +24,7 @@ Future<bool?> showJitenReaderLookup(
     surface: surface,
     passages: passages,
     offset: offset,
+    initialSelection: initialSelection,
     withResume: withResume,
     onHighlight: onHighlight,
   ),
@@ -32,6 +35,7 @@ class _JitenLookup extends StatefulWidget {
     required this.surface,
     required this.passages,
     required this.offset,
+    this.initialSelection,
     required this.withResume,
     this.onHighlight,
   });
@@ -39,6 +43,7 @@ class _JitenLookup extends StatefulWidget {
   final JitenSurface surface;
   final List<String> passages;
   final int offset;
+  final JitenSelection? initialSelection;
   final bool withResume;
   final void Function(String, int, int)? onHighlight;
 
@@ -54,6 +59,7 @@ class _JitenLookupState extends State<_JitenLookup> {
   bool _started = false;
   bool _busy = true;
   bool _hasWord = false;
+  bool _adjusting = false;
   String? _error;
 
   String get _passage => widget.passages[_line];
@@ -87,7 +93,10 @@ class _JitenLookupState extends State<_JitenLookup> {
       if (!mounted) return;
       if (result?.value != true) throw StateError('Unable to start Jiten');
       _controller = controller;
-      await _selectPassage(widget.offset);
+      await _selectPassage(widget.initialSelection?.start ?? widget.offset);
+      if (widget.initialSelection case final selection? when mounted) {
+        await _adjust(selection: selection, closeOnCancel: true);
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not start Jiten Reader.');
     } finally {
@@ -120,30 +129,150 @@ class _JitenLookupState extends State<_JitenLookup> {
         _error = 'No Jiten words found in this passage.';
       }
     } catch (_) {
-      if (mounted) _error = 'Could not look up this passage.';
+      if (mounted) {
+        _hasWord = false;
+        _error = 'Could not look up this passage.';
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   void _move(int delta) {
-    if (!_hasWord || _busy) return;
+    if (!_hasWord || _busy || _adjusting) return;
     unawaited(
       _select('return window.moveMangatanJitenQuote(delta);', {'delta': delta}),
     );
   }
 
   void _nextPassage() {
+    if (_busy || _adjusting) return;
     setState(() => _line = (_line + 1) % widget.passages.length);
     unawaited(_selectPassage(0));
   }
 
+  Future<void> _adjust({
+    JitenSelection? selection,
+    bool closeOnCancel = false,
+  }) async {
+    final controller = _controller;
+    final text = _passage;
+    if (_busy || _adjusting || controller == null || text.isEmpty) return;
+    _adjusting = true;
+    try {
+      if (selection == null) {
+        try {
+          final current = await controller.callAsyncJavaScript(
+            functionBody: 'return window.getMangatanJitenQuoteSelection();',
+          );
+          if (current?.value case [final num start, final num end]) {
+            selection = (start: start.toInt(), end: end.toInt());
+          }
+        } catch (_) {
+          // The passage is still available for manual selection.
+        }
+      }
+      if (!mounted) return;
+      final lookup = await showDialog<JitenAdjustedLookup>(
+        context: context,
+        builder: (_) => JitenAdjustLookup(
+          text: text,
+          initialSelection: selection ?? (start: 0, end: 1),
+          surface: widget.surface,
+        ),
+      );
+      if (!mounted) return;
+      if (lookup == null) {
+        if (closeOnCancel) Navigator.pop(context);
+        return;
+      }
+      await _select(
+        'return await window.openMangatanJitenSearchResult(entry, start, end);',
+        {
+          'entry': lookup.entry.toReaderCard(),
+          'start': lookup.selection.start,
+          'end': lookup.selection.end,
+        },
+      );
+    } finally {
+      _adjusting = false;
+    }
+  }
+
   Future<void> _review(String rating) async {
-    if (!_hasWord || _busy) return;
+    if (!_hasWord || _busy || _adjusting) return;
     await _controller?.callAsyncJavaScript(
       functionBody: 'window.reviewMangatanJitenQuote(rating);',
       arguments: {'rating': rating},
     );
+  }
+
+  Future<void> _addToDeck() async {
+    final controller = _controller;
+    if (!_hasWord || _busy || _adjusting || controller == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await controller.callAsyncJavaScript(
+        functionBody: 'return await window.getMangatanJitenWordLists();',
+      );
+      if (!mounted) return;
+      if (result?.error != null) throw StateError('Could not load word lists');
+      if (result?.value case {
+        'wordId': final num wordId,
+        'readingIndex': final num readingIndex,
+        'decks': final List decks,
+      }) {
+        final choices = [
+          for (final deck in decks)
+            if (deck case {
+              'id': final num id,
+              'name': final String name,
+              'added': final bool added,
+            })
+              SimpleDialogOption(
+                onPressed: added
+                    ? null
+                    : () => Navigator.pop(context, id.toInt()),
+                child: Text(added ? '✓ $name' : name),
+              ),
+        ];
+        if (choices.isEmpty) {
+          _error = 'No word lists available. Create one in Jiten first.';
+          return;
+        }
+        final deckId = await showDialog<int>(
+          context: context,
+          builder: (dialogContext) => Shortcuts(
+            shortcuts: const {
+              SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
+            },
+            child: SimpleDialog(
+              title: const Text('Add to word list'),
+              children: choices,
+            ),
+          ),
+        );
+        if (!mounted || deckId == null) return;
+        final added = await controller.callAsyncJavaScript(
+          functionBody: 'return await window.addMangatanJitenQuoteToDeck(deck, word, reading);',
+          arguments: {'deck': deckId, 'word': wordId, 'reading': readingIndex},
+        );
+        if (!mounted) return;
+        _error = added?.value == true
+            ? 'Added to word list.'
+            : 'Could not add this word.';
+      } else {
+        _error = 'This word cannot be added to a word list.';
+      }
+    } catch (_) {
+      if (mounted) _error = 'Could not add this word to a Jiten list.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -201,6 +330,17 @@ class _JitenLookupState extends State<_JitenLookup> {
                     PopupMenuItem(value: 'easy', child: Text('Easy')),
                   ],
                 ),
+                TextButton(
+                  onPressed:
+                      _controller != null && !_busy && _passage.isNotEmpty
+                      ? _adjust
+                      : null,
+                  child: const Text('Adjust lookup'),
+                ),
+                TextButton(
+                  onPressed: _hasWord && !_busy ? _addToDeck : null,
+                  child: const Text('Deck +'),
+                ),
                 if (widget.withResume)
                   TextButton(
                     onPressed: () => Navigator.pop(context, true),
@@ -235,24 +375,46 @@ class _JitenLookupState extends State<_JitenLookup> {
                       _sameDocument(navigation.request.url.toString(), document)
                       ? NavigationActionPolicy.ALLOW
                       : NavigationActionPolicy.CANCEL,
-                  onWebViewCreated: (controller) =>
-                      controller.addJavaScriptHandler(
-                        handlerName: 'jitenReaderRequest',
-                        callback: (JavaScriptHandlerFunctionData data) async {
-                          if (!mounted ||
-                              !data.isMainFrame ||
-                              !_sameDocument(
-                                data.requestUrl.toString(),
-                                document,
-                              )) {
-                            return null;
-                          }
-                          return _settings.handleReaderRequest(
-                            data.args.firstOrNull,
-                            surface: widget.surface,
-                          );
-                        },
-                      ),
+                  onWebViewCreated: (controller) {
+                    controller.addJavaScriptHandler(
+                      handlerName: 'jitenReaderRequest',
+                      callback: (JavaScriptHandlerFunctionData data) async {
+                        if (!mounted ||
+                            !data.isMainFrame ||
+                            !_sameDocument(
+                              data.requestUrl.toString(),
+                              document,
+                            )) {
+                          return null;
+                        }
+                        return _settings.handleReaderRequest(
+                          data.args.firstOrNull,
+                          surface: widget.surface,
+                        );
+                      },
+                    );
+                    controller.addJavaScriptHandler(
+                      handlerName: 'jitenAdjustLookup',
+                      callback: (JavaScriptHandlerFunctionData data) {
+                        if (!mounted ||
+                            !data.isMainFrame ||
+                            !_sameDocument(
+                              data.requestUrl.toString(),
+                              document,
+                            )) {
+                          return false;
+                        }
+                        final target = parseJitenLookupTarget(
+                          data.args.firstOrNull,
+                        );
+                        if (target == null || target.text != _passage) {
+                          return false;
+                        }
+                        unawaited(_adjust(selection: target.selection));
+                        return true;
+                      },
+                    );
+                  },
                   onLoadStop: (controller, url) async {
                     if (_sameDocument(url.toString(), document)) {
                       await _start(controller);
@@ -266,6 +428,24 @@ class _JitenLookupState extends State<_JitenLookup> {
       ),
     ),
   );
+}
+
+({String text, JitenSelection selection})? parseJitenLookupTarget(
+  Object? value,
+) {
+  if (value
+      case {
+        'text': final String text,
+        'start': final int start,
+        'end': final int end,
+      }
+      when start >= 0 &&
+          end > start &&
+          end <= text.length &&
+          text.length <= 20000) {
+    return (text: text, selection: (start: start, end: end));
+  }
+  return null;
 }
 
 final _lookupDocument = _writeLookupDocument();

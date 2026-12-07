@@ -16,6 +16,7 @@ import 'package:mangayomi/models/epub_book_progress.dart';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/modules/mining/reader_lookup_trigger.dart';
 import 'package:mangayomi/modules/mining/widgets/dictionary_lookup_popup.dart';
+import 'package:mangayomi/modules/mining/widgets/jiten_reader_lookup.dart';
 import 'package:mangayomi/modules/mining/widgets/reader_ocr_overlay.dart';
 import 'package:mangayomi/modules/novel/utils/novel_custom_fonts.dart';
 import 'package:mangayomi/modules/novel/widgets/novel_dictionary_selection.dart';
@@ -342,6 +343,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
   Offset? _pendingPointer;
   bool _pointerForwarding = false;
   final _jitenReader = JitenReaderSettings.instance;
+  bool _jitenAdjustOpen = false;
 
   String? get _chapterHref {
     if (isEpubNavigationChapter(widget.chapter)) return null;
@@ -568,18 +570,44 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
   void _registerHandlers(InAppWebViewController controller, Uri documentUri) {
     final useJitenReader = _jitenReader.enabled;
     if (useJitenReader) {
+      bool isReaderMessage(JavaScriptHandlerFunctionData data) {
+        final requestUri = Uri.tryParse(data.requestUrl.toString());
+        return mounted &&
+            identical(_webView, controller) &&
+            data.isMainFrame &&
+            requestUri != null &&
+            _sameReaderDocument(requestUri, documentUri);
+      }
+
       controller.addJavaScriptHandler(
         handlerName: 'jitenReaderRequest',
         callback: (JavaScriptHandlerFunctionData data) async {
-          final requestUri = Uri.tryParse(data.requestUrl.toString());
-          if (!mounted ||
-              !identical(_webView, controller) ||
-              !data.isMainFrame ||
-              requestUri == null ||
-              !_sameReaderDocument(requestUri, documentUri)) {
-            return null;
-          }
+          if (!isReaderMessage(data)) return null;
           return _jitenReader.handleReaderRequest(data.args.firstOrNull);
+        },
+      );
+      controller.addJavaScriptHandler(
+        handlerName: 'jitenAdjustLookup',
+        callback: (JavaScriptHandlerFunctionData data) async {
+          if (_jitenAdjustOpen ||
+              !_jitenReader.enabled ||
+              !isReaderMessage(data)) {
+            return false;
+          }
+          final target = parseJitenLookupTarget(data.args.firstOrNull);
+          if (target == null) return false;
+          _jitenAdjustOpen = true;
+          try {
+            await showJitenReaderLookup(
+              context,
+              surface: JitenSurface.epub,
+              passages: [target.text],
+              initialSelection: target.selection,
+            );
+          } finally {
+            _jitenAdjustOpen = false;
+          }
+          return true;
         },
       );
     }

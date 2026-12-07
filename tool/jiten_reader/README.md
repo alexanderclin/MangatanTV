@@ -7,8 +7,8 @@ word styles, popup, and review and mining handlers. The files here adapt
 the extension transport and identify EPUB text blocks.
 
 To regenerate the bundle, check out that commit in a separate directory
-and run `npm ci --ignore-scripts`. Apply `webview-popup.patch` to guard
-against the popup stylesheet loading after its word has left the document.
+and run `npm ci --ignore-scripts`. Apply `webview-popup.patch` for the
+WebView popup fixes and the Adjust lookup button.
 Copy `entry.ts`, `transport.ts`, and
 `webpack.cjs` from this directory into a new `mangatan-webview` directory at
 the upstream checkout root. From the checkout root, run
@@ -27,3 +27,7 @@ open the same bundled popup on the selected word in a local WebView.
 Each surface is opt-in. The app stores the account key in secure storage and
 passes approved requests to the Jiten API from Dart. The WebView receives API
 responses and never receives the key.
+
+Adjust lookup searches the selected text through Jiten's dictionary endpoint.
+The result uses the selected word ID and reading index in the same popup and
+retains the original passage for grading and mining.

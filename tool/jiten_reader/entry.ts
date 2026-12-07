@@ -20,6 +20,12 @@ import { FetchStudyDecksCommand } from '@shared/messages/background/fetch-study-
 import { getConfiguration } from '@shared/configuration/get-configuration';
 import { displayToast } from '@shared/dom/display-toast';
 import { receiveBackgroundMessage } from '@shared/messages/receiving/receive-background-message';
+import { getCardState } from '@shared/jiten/get-card-state';
+import { JitenCardState, StudyDeckType, type JitenCard } from '@shared/jiten/types';
+import { AddToStudyDeckCommand } from '@shared/messages/background/add-to-study-deck.command';
+import { UpdateCardStateCommand } from '@shared/messages/background/update-card-state.command';
+import { formatSentenceWithMarkers } from '@shared/format-sentence';
+import { getWordSurfaceForm } from '@reader/apps/integration/word-surface-form';
 
 const blockSelector = 'p, h1, h2, h3, h4, h5, h6, pre, li, td, div, section, blockquote';
 let started = false;
@@ -74,18 +80,27 @@ class QuoteParser extends EpubParser {
 
 let quoteParser: QuoteParser | undefined;
 let activeWord: HTMLElement | undefined;
+let parsedQuote: DocumentFragment | undefined;
 
 function quoteWords(): HTMLElement[] {
   return Array.from(document.querySelectorAll('#reader-content .jiten-word[ajb]:not(.unparsed)'));
 }
 
-function wordStart(word: HTMLElement): number {
+function baseText(contents: Element | DocumentFragment): string {
+  contents.querySelectorAll('rt, rp, .mangatan-logical-marker').forEach((annotation) => annotation.remove());
+  return contents.textContent ?? '';
+}
+
+function wordRange(word: HTMLElement, root: HTMLElement): [number, number] {
   const range = document.createRange();
-  range.selectNodeContents(document.getElementById('reader-content')!);
+  range.selectNodeContents(root);
   range.setEndBefore(word);
-  const contents = range.cloneContents();
-  contents.querySelectorAll('rt, rp').forEach((annotation) => annotation.remove());
-  return contents.textContent!.length;
+  const start = baseText(range.cloneContents());
+  return [start.length, start.length + baseText(word.cloneNode(true) as Element).length];
+}
+
+function wordStart(word: HTMLElement): number {
+  return wordRange(word, document.getElementById('reader-content')!)[0];
 }
 
 function openQuoteWord(word: HTMLElement | undefined): number[] | null {
@@ -94,16 +109,14 @@ function openQuoteWord(word: HTMLElement | undefined): number[] | null {
   word.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const quote = document.getElementById('reader-content')!;
   Registry.popupManager.touch(word, new MouseEvent('click'), quote.dataset.text);
-  const start = wordStart(word);
-  const surface = word.cloneNode(true) as HTMLElement;
-  surface.querySelectorAll('rt, rp').forEach((annotation) => annotation.remove());
-  return [start, start + surface.textContent!.length];
+  return wordRange(word, quote);
 }
 
 (window as any).setMangatanJitenQuote = async (text: string, offset: number): Promise<number[] | null> => {
   const quote = document.getElementById('reader-content')!;
   quote.dataset.text = text;
   quote.textContent = text;
+  parsedQuote = undefined;
   activeWord = undefined;
   await quoteParser!.parse(quote);
   const words = quoteWords();
@@ -112,10 +125,94 @@ function openQuoteWord(word: HTMLElement | undefined): number[] | null {
 };
 
 (window as any).moveMangatanJitenQuote = (delta: number): number[] | null => {
+  if (parsedQuote && activeWord) {
+    const quote = document.getElementById('reader-content')!;
+    const [start, end] = wordRange(activeWord, quote);
+    // Compare offsets after restoring the original parser markup.
+    const correction = document.createDocumentFragment();
+    correction.append(...quote.childNodes);
+    quote.append(parsedQuote);
+    const words = quoteWords();
+    const neighbor = delta < 0
+      ? words.reverse().find((word) => wordRange(word, quote)[1] <= start)
+      : words.find((word) => wordStart(word) >= end);
+    if (!neighbor) {
+      parsedQuote.append(...quote.childNodes);
+      quote.append(correction);
+      return openQuoteWord(activeWord);
+    }
+    parsedQuote = undefined;
+    return openQuoteWord(neighbor);
+  }
   const words = quoteWords();
   const index = activeWord ? words.indexOf(activeWord) : -1;
   return openQuoteWord(words[Math.min(words.length - 1, Math.max(0, index + delta))]);
 };
+
+(window as any).getMangatanJitenQuoteSelection = (): number[] | null => {
+  const quote = document.getElementById('reader-content')!;
+  return activeWord && quote.contains(activeWord) ? wordRange(activeWord, quote) : null;
+};
+
+type DictionaryCard = Omit<JitenCard, 'cardState' | 'deckIds' | 'pitchAccents'>;
+
+(window as any).openMangatanJitenSearchResult = async (
+  entry: DictionaryCard, start: number, end: number,
+): Promise<number[] | null> => {
+  const quote = document.getElementById('reader-content')!;
+  const text = quote.dataset.text!;
+  if (!Number.isInteger(start) || !Number.isInteger(end) ||
+      start < 0 || end <= start || end > text.length) return null;
+
+  const { states, deckIds } = await getCardState(entry.wordId, entry.readingIndex, {
+    failFastOnRateLimit: true,
+  });
+  if (quote.dataset.text !== text) return null;
+  const card: JitenCard = { ...entry, cardState: states, deckIds, pitchAccents: [] };
+  const word = document.createElement('span');
+  word.classList.add('jiten-word', ...states);
+  word.setAttribute('ajb', 'true');
+  word.setAttribute('wordId', String(card.wordId));
+  word.setAttribute('readingIndex', String(card.readingIndex));
+  word.textContent = text.slice(start, end);
+  Registry.addCard(card, word);
+  Registry.wordEventDelegator.setSentence(word, text);
+  if (!parsedQuote) {
+    parsedQuote = document.createDocumentFragment();
+    parsedQuote.append(...quote.childNodes);
+  }
+  quote.replaceChildren(text.slice(0, start), word, text.slice(end));
+  return openQuoteWord(word);
+};
+
+function handleAdjustLookup(event: Event, lookupMode: boolean): void {
+  const { word, sentence } = (event as CustomEvent<{ word?: HTMLElement; sentence?: string }>).detail;
+  const chapter = document.getElementById('reader-content')!;
+  if (!(word instanceof HTMLElement) || !chapter.contains(word)) return;
+  const block = lookupMode ? chapter : word.closest<HTMLElement>(blockSelector) ?? chapter;
+  let [start, end] = wordRange(word, block);
+  let text = lookupMode ? chapter.dataset.text! : baseText(block.cloneNode(true) as Element);
+  if (!lookupMode) {
+    const sentenceStart = sentence ? text.lastIndexOf(sentence, start) : -1;
+    if (sentence && sentenceStart >= 0 && end <= sentenceStart + sentence.length) {
+      text = sentence;
+      start -= sentenceStart;
+      end -= sentenceStart;
+    } else {
+      const boundary = /[。！？!?\n]/g;
+      const stops = Array.from(text.matchAll(boundary), (match) => match.index + 1);
+      const before = stops.filter((stop) => stop <= start).pop() ?? 0;
+      const after = stops.find((stop) => stop >= end) ?? text.length;
+      text = text.slice(before, after);
+      start -= before;
+      end -= before;
+    }
+  }
+  if (start >= end || end > text.length) return;
+  void (window as any).flutter_inappwebview.callHandler(
+    'jitenAdjustLookup', { text, start, end },
+  );
+}
 
 (window as any).reviewMangatanJitenQuote = (rating: string): void => {
   const event = new MouseEvent('click');
@@ -125,6 +222,36 @@ function openQuoteWord(word: HTMLElement | undefined): number[] | null {
     case 'good': return Registry.events.emit('jitenReviewOkay', event);
     case 'easy': return Registry.events.emit('jitenReviewEasy', event);
   }
+};
+
+(window as any).getMangatanJitenWordLists = async () => {
+  const card = activeWord && Registry.getCardFromElement(activeWord);
+  if (!card || card.cardState.includes(JitenCardState.REDUNDANT)) return null;
+  const wordLists = (await new FetchStudyDecksCommand().call())
+    .filter((deck) => deck.deckType === StudyDeckType.STATIC_WORD_LIST);
+  return {
+    wordId: card.wordId,
+    readingIndex: card.readingIndex,
+    decks: wordLists.map(({ userStudyDeckId, name }) => ({
+      id: userStudyDeckId,
+      name,
+      added: card.deckIds.includes(userStudyDeckId),
+    })),
+  };
+};
+
+(window as any).addMangatanJitenQuoteToDeck = async (
+  deckId: number, wordId: number, readingIndex: number,
+): Promise<boolean> => {
+  const card = activeWord && Registry.getCardFromElement(activeWord);
+  if (!activeWord || !card || card.wordId !== wordId || card.readingIndex !== readingIndex ||
+      card.deckIds.includes(deckId) || card.cardState.includes(JitenCardState.REDUNDANT)) return false;
+  const text = document.getElementById('reader-content')!.dataset.text!;
+  const sentence = formatSentenceWithMarkers(text, getWordSurfaceForm(activeWord));
+  await new AddToStudyDeckCommand(deckId, wordId, readingIndex, sentence, document.title).call();
+  Registry.updateCard(wordId, readingIndex, card.cardState, [...card.deckIds, deckId]);
+  new UpdateCardStateCommand(wordId, readingIndex).send();
+  return true;
 };
 
 (window as any).startMangatanJitenReader = async (markIPlusOne: boolean, lookupMode = false): Promise<void> => {
@@ -151,6 +278,7 @@ function openQuoteWord(word: HTMLElement | undefined): number[] | null {
   Registry.textHighlighterOptions.newStates = await getConfiguration('newStates');
   Registry.popupManager = new PopupManager();
   Registry.wordEventDelegator.initialise();
+  document.addEventListener('mangatan-jiten-adjust', (event) => handleAdjustLookup(event, lookupMode));
   receiveBackgroundMessage('toast', displayToast);
   onBroadcastMessage('cardStateUpdated', (wordId, readingIndex, state, deckIds) => {
     Registry.updateCard(wordId, readingIndex, state, deckIds);

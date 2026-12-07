@@ -151,6 +151,47 @@ class JitenReaderSettings extends ChangeNotifier {
     }
   }
 
+  Future<List<JitenDictionaryEntry>> search(
+    JitenSurface surface,
+    String selection,
+  ) async {
+    final key = _apiKey;
+    if (key == null || !enabledFor(surface)) {
+      throw const JitenReaderException('Connect Jiten in Settings.');
+    }
+    final query = selection.trim();
+    if (query.isEmpty || query.length > 200) return const [];
+    final response = await _request(
+      key,
+      _JitenRequest(
+        '/api/vocabulary/search',
+        query: {'query': query, 'limit': '25'},
+      ),
+    );
+    if (response['status'] != 200) {
+      throw const JitenReaderException('Could not search Jiten.');
+    }
+    final data = jsonDecode(response['body'] as String);
+    if (data case {'results': final List results}) {
+      final entries = <(int, int), JitenDictionaryEntry>{};
+      final dictionary = data['dictionaryResults'];
+      for (final result in [
+        ...results,
+        if (dictionary is List) ...dictionary,
+      ]) {
+        final entry = JitenDictionaryEntry._decode(result);
+        if (entry != null) {
+          entries.putIfAbsent((entry.wordId, entry.readingIndex), () => entry);
+        }
+      }
+      return [
+        ...entries.values.where((entry) => entry.spelling == query),
+        ...entries.values.where((entry) => entry.spelling != query),
+      ];
+    }
+    throw const JitenReaderException('Jiten returned invalid search results.');
+  }
+
   Future<List<List<JitenWord>>> _parse(
     String key,
     List<String> text,
@@ -165,6 +206,86 @@ class JitenReaderSettings extends ChangeNotifier {
     }
     return decodeJitenWords(text, jsonDecode(response['body'] as String));
   }
+}
+
+class JitenDictionaryEntry {
+  const JitenDictionaryEntry._(
+    this.wordId,
+    this.readingIndex,
+    this.spelling,
+    this.ruby,
+    this.frequencyRank,
+    this.partsOfSpeech,
+    this.meanings,
+  );
+
+  final int wordId;
+  final int readingIndex;
+  final String spelling;
+  final String ruby;
+  final int frequencyRank;
+  final List<String> partsOfSpeech;
+  final List<({List<String> glosses, List<String> partsOfSpeech})> meanings;
+
+  String get reading => ruby.replaceAllMapped(
+    RegExp(r'[\p{Script=Han}々]+\[([^\]]+)\]', unicode: true),
+    (match) => match[1]!,
+  );
+
+  Map<String, Object> toReaderCard() => {
+    'wordId': wordId,
+    'readingIndex': readingIndex,
+    'spelling': spelling,
+    'reading': reading,
+    'wordWithReading': ruby,
+    'frequencyRank': frequencyRank,
+    'partsOfSpeech': partsOfSpeech,
+    'meanings': [
+      for (final sense in meanings)
+        {'glosses': sense.glosses, 'partsOfSpeech': sense.partsOfSpeech},
+    ],
+  };
+
+  static JitenDictionaryEntry? _decode(Object? value) {
+    if (value
+        case {
+          'wordId': final int id,
+          'readingIndex': final int reading,
+          'text': final String spelling,
+        }
+        when id > 0 && reading >= 0 && spelling.isNotEmpty) {
+      final parts = _strings(value['partsOfSpeech']);
+      final senses = value['senses'];
+      final meanings = [
+        if (senses is List)
+          for (final sense in senses)
+            if (sense case {'meanings': final List glosses})
+              (
+                glosses: _strings(glosses),
+                partsOfSpeech: _strings(sense['partsOfSpeech']),
+              ),
+      ].where((sense) => sense.glosses.isNotEmpty).toList();
+      final glosses = _strings(value['meanings']);
+      if (meanings.isEmpty && glosses.isNotEmpty) {
+        meanings.add((glosses: glosses, partsOfSpeech: parts));
+      }
+      final ruby = value['rubyText'];
+      final rank = value['frequencyRank'];
+      return JitenDictionaryEntry._(
+        id,
+        reading,
+        spelling,
+        ruby is String && ruby.isNotEmpty ? ruby : spelling,
+        rank is int ? rank : 0,
+        parts,
+        meanings,
+      );
+    }
+    return null;
+  }
+
+  static List<String> _strings(Object? value) =>
+      value is List ? value.whereType<String>().toList() : const [];
 }
 
 bool hasJitenText(String text) => _japanese.hasMatch(text);
@@ -224,13 +345,15 @@ class JitenReaderException implements Exception {
 }
 
 class _JitenRequest {
-  const _JitenRequest(this.path, {this.body, this.voice});
+  const _JitenRequest(this.path, {this.body, this.voice, this.query});
 
   final String path;
   final String? body;
   final String? voice;
+  final Map<String, String>? query;
 
   bool get isAudio => voice != null;
+  bool get isGet => isAudio || query != null;
   bool get changesVocabulary =>
       path == '/api/srs/review' ||
       path == '/api/srs/set-vocabulary-state' ||
@@ -289,15 +412,15 @@ Future<Map<String, Object?>> _request(
   final uri = Uri.https(
     'api.jiten.moe',
     request.path,
-    request.isAudio ? {'voice': request.voice} : null,
+    request.isAudio ? {'voice': request.voice} : request.query,
   );
   final client = http.Client();
   try {
-    final outgoing = http.Request(request.isAudio ? 'GET' : 'POST', uri)
+    final outgoing = http.Request(request.isGet ? 'GET' : 'POST', uri)
       ..followRedirects = false
       ..headers['authorization'] = 'ApiKey $apiKey'
       ..headers['accept'] = request.isAudio ? 'audio/*' : 'application/json';
-    if (!request.isAudio) outgoing.headers['content-type'] = 'application/json';
+    if (!request.isGet) outgoing.headers['content-type'] = 'application/json';
     if (request.body != null) outgoing.body = request.body!;
     final response = await client
         .send(outgoing)

@@ -89,12 +89,63 @@ void main() {
         await settings.parse(JitenSurface.manga, ['🤍猫を見た']);
         expect(requests, hasLength(count + 2));
 
+        final entries = await settings.search(JitenSurface.manga, ' 生物 ');
+        expect(requests.last.method, 'GET');
+        expect(requests.last.url.queryParameters, {
+          'query': '生物',
+          'limit': '25',
+        });
+        expect(entries.map((entry) => (entry.wordId, entry.readingIndex)), [
+          (11, 0),
+          (12, 2),
+          (10, 0),
+        ]);
+        expect(entries.first.reading, 'せいぶつ');
+        expect(entries.first.meanings.map((sense) => sense.glosses), [
+          ['organism'],
+          ['biology'],
+        ]);
+        expect(entries[1].toReaderCard()['readingIndex'], 2);
+        await expectLater(
+          settings.search(JitenSurface.anime, '生物'),
+          throwsA(isA<JitenReaderException>()),
+        );
+
         await settings.disconnect();
         expect(settings.enabled, isFalse);
         expect(settings.connected, isFalse);
       },
       () => MockClient((request) async {
         requests.add(request);
+        if (request.url.path == '/api/vocabulary/search') {
+          return http.Response(
+            jsonEncode({
+              'results': [
+                {'wordId': 10, 'readingIndex': 0, 'text': '生き物'},
+                {
+                  'wordId': 11,
+                  'readingIndex': 0,
+                  'text': '生物',
+                  'rubyText': '生[せい]物[ぶつ]',
+                  'senses': [
+                    {
+                      'meanings': ['organism'],
+                    },
+                    {
+                      'meanings': ['biology'],
+                    },
+                  ],
+                },
+              ],
+              'dictionaryResults': [
+                {'wordId': 11, 'readingIndex': 0, 'text': '生物'},
+                {'wordId': 12, 'readingIndex': 2, 'text': '生物'},
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
         if (request.url.path == '/api/reader/parse' &&
             request.body.contains('🤍')) {
           return http.Response(
