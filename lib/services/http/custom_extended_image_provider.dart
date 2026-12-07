@@ -1,5 +1,8 @@
 // ignore_for_file: non_nullable_equals_parameter, depend_on_referenced_packages, implementation_imports
 import 'dart:async';
+
+import 'package:mangayomi/eval/mana/image.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -530,6 +533,9 @@ class CustomExtendedNetworkImageProvider
     }
     try {
       final Uri resolved = Uri.base.resolve(key.url);
+      if (resolved.scheme == manaImageScheme) {
+        return await fetchManaImage(resolved);
+      }
       final StreamedResponse? response = await _tryGetResponse(resolved);
 
       if (response == null || response.statusCode != HttpStatus.ok) {

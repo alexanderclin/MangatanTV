@@ -5,6 +5,7 @@ import 'dart:ui';
 
 import 'package:http_interceptor/http_interceptor.dart';
 import 'package:mangayomi/eval/aidoku/service.dart';
+import 'package:mangayomi/eval/mana/service.dart';
 import 'package:mangayomi/eval/model/filter.dart';
 import 'package:mangayomi/eval/model/source_preference.dart';
 import 'package:mangayomi/eval/mihon/bridge_http_client.dart';
@@ -571,10 +572,16 @@ Future<void> _updateSources(
     sourceCode = sourceCodeOverride;
   } else {
     final req = await http.get(Uri.parse(sources.first.sourceCodeUrl!));
+    if (sources.first.sourceCodeLanguage == SourceCodeLanguage.mana &&
+        (req.statusCode != 200 || req.bodyBytes.length > 16 * 1024 * 1024)) {
+      throw const FormatException('Could not download the Mana package.');
+    }
     sourceCode =
         sources.first.sourceCodeLanguage == SourceCodeLanguage.mihon ||
             sources.first.sourceCodeLanguage == SourceCodeLanguage.aidoku
         ? base64.encode(req.bodyBytes)
+        : sources.first.sourceCodeLanguage == SourceCodeLanguage.mana
+        ? utf8.decode(req.bodyBytes)
         : req.body;
   }
 
@@ -640,6 +647,20 @@ Future<void> _updateSources(
         headers = service.getHeaders();
         supportLatest = service.supportsLatest;
         filterList = await service.fetchFilterList();
+      } finally {
+        service.dispose();
+      }
+    } else if (source.sourceCodeLanguage == SourceCodeLanguage.mana) {
+      final service = ManaExtensionService(source);
+      try {
+        await service.validatePackage();
+        headers = service.getHeaders();
+        supportLatest = service.supportsLatest;
+        try {
+          filterList = await service.fetchFilterList();
+        } catch (_) {
+          filterList = existingSource?.getFilterList();
+        }
       } finally {
         service.dispose();
       }

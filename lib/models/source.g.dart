@@ -552,6 +552,7 @@ const _SourcesourceCodeLanguageEnumValueMap = {
   'mihon': 2,
   'lnreader': 3,
   'aidoku': 4,
+  'mana': 5,
 };
 const _SourcesourceCodeLanguageValueEnumMap = {
   0: SourceCodeLanguage.dart,
@@ -559,6 +560,7 @@ const _SourcesourceCodeLanguageValueEnumMap = {
   2: SourceCodeLanguage.mihon,
   3: SourceCodeLanguage.lnreader,
   4: SourceCodeLanguage.aidoku,
+  5: SourceCodeLanguage.mana,
 };
 
 Id _sourceGetId(Source object) {

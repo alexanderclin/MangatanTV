@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http_interceptor/http_interceptor.dart';
+import 'package:mangayomi/eval/mana/catalog.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/proto/mihon_extension_store.pb.dart';
 import 'package:mangayomi/models/source.dart';
@@ -202,6 +203,15 @@ class ExtensionStoreService {
     InterceptedClient client,
   ) async {
     try {
+      final mana = readManaCatalog(Uri.parse(indexUrl), jsonMap);
+      if (mana != null) {
+        return ExtensionStoreFetchResult(
+          name: mana.name,
+          website: indexUrl,
+          indexUrl: indexUrl,
+          sources: mana.sources,
+        );
+      }
       // 1. Check if it's an Aidoku format repository index (e.g. index.min.json with "sources": [...])
       if (jsonMap['sources'] is List) {
         final aidokuResult = _parseAidokuJsonStore(indexUrl, jsonMap);

@@ -26,7 +26,7 @@ import 'package:mangayomi/modules/more/settings/general/providers/general_state_
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/router/router.dart';
-import 'package:mangayomi/services/download_manager/download_isolate_pool.dart';
+import 'package:mangayomi/eval/mana/image.dart';
 import 'package:mangayomi/services/download_manager/download_queue_order.dart';
 import 'package:mangayomi/services/download_manager/download_isolate_pool.dart';
 import 'package:mangayomi/services/download_manager/m_downloader.dart';
@@ -565,6 +565,20 @@ Future<void> downloadChapter(
           if (itemType == ItemType.manga) {
             final existing = findDownloadedPageFile(chapterDirectory, index);
             if (existing == null) {
+              final image = Uri.tryParse(page.url);
+              if (image?.scheme == manaImageScheme || image?.data != null) {
+                final bytes = image!.scheme == manaImageScheme
+                    ? await fetchManaImage(image)
+                    : image.data!.contentAsBytes();
+                final stem = p.join(chapterDirectory.path, padIndex(index));
+                final file = File(
+                  p.setExtension(stem, detectImageExtension(bytes)),
+                );
+                final partial = File('${file.path}.partial');
+                await partial.writeAsBytes(bytes);
+                await partial.rename(file.path);
+                continue;
+              }
               pages.add(
                 PageUrl(
                   page.url.trim(),

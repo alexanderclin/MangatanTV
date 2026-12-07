@@ -230,4 +230,4 @@ class Source {
   }
 }
 
-enum SourceCodeLanguage { dart, javascript, mihon, lnreader, aidoku }
+enum SourceCodeLanguage { dart, javascript, mihon, lnreader, aidoku, mana }

@@ -278,6 +278,7 @@ Future<Repo?> getRepoInfos(Ref ref, {required String jsonUrl}) async {
       '$normalized/repo.json',
       '$normalized/index.json',
       '$normalized/index_v2.json',
+      '$normalized/sources.json',
     ]);
   }
 
