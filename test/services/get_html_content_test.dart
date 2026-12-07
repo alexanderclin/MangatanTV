@@ -1,7 +1,39 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart';
+import 'package:mangayomi/eval/mana/service.dart';
+import 'package:mangayomi/services/download_manager/downloaded_novel_artifact.dart';
 import 'package:mangayomi/services/get_html_content.dart';
 import 'package:mangayomi/src/rust/api/epub.dart';
+import 'package:mangayomi/src/rust/frb_generated.dart';
+
+class _EpubApi extends Fake implements RustLibApi {
+  _EpubApi(this.book, this.bytes);
+
+  final EpubNovel book;
+  final List<int> bytes;
+
+  @override
+  Future<EpubNovel> crateApiEpubParseEpubFromBytes({
+    required List<int> epubBytes,
+    required bool fullData,
+  }) async {
+    expect(epubBytes, bytes);
+    expect(fullData, isTrue);
+    return book;
+  }
+
+  @override
+  Future<EpubNovel> crateApiEpubParseEpubFromPath({
+    required String epubPath,
+    required bool fullData,
+  }) async => crateApiEpubParseEpubFromBytes(
+    epubBytes: await File(epubPath).readAsBytes(),
+    fullData: fullData,
+  );
+}
 
 void main() {
   const book = EpubNovel(
@@ -29,6 +61,29 @@ void main() {
     images: [],
     stylesheets: [],
   );
+
+  test('opens both streamed and downloaded Mana EPUBs as books', () async {
+    final directory = await Directory.systemTemp.createTemp('mana-epub-test');
+    final bytes = Uint8List.fromList([1, 2, 3]);
+    RustLib.initMock(api: _EpubApi(book, bytes));
+    addTearDown(() async {
+      epubDocumentCache.clear();
+      RustLib.dispose();
+      await directory.delete(recursive: true);
+    });
+
+    final online = await openManaNovelDocument(ManaEpub(bytes));
+    expect(online.$2, same(book));
+    expect(online.$1, contains('data-mangatan-spine-index'));
+
+    final legacy = File('${directory.path}/chapter.html');
+    await legacy.writeAsString('"<p>Legacy text</p>"');
+    expect((await openDownloadedNovel(directory))?.$1, contains('Legacy text'));
+    expect((await openDownloadedNovel(directory))?.$2, isNull);
+    await saveDownloadedNovelEpub(directory, bytes);
+    expect(await downloadedNovelEpub(directory).readAsBytes(), bytes);
+    expect((await openDownloadedNovel(directory))?.$2, same(book));
+  });
 
   test('selects a split EPUB chapter by its spine id', () {
     final content = selectEpubChapterContent(book, 'chapter-2');

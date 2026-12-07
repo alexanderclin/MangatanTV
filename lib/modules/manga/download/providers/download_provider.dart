@@ -9,9 +9,11 @@ import 'package:mangayomi/services/mining/jimaku_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mangayomi/eval/lib.dart';
+import 'package:mangayomi/eval/mana/service.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/page.dart';
+import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/repositories/download_repository.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/download.dart';
@@ -31,6 +33,7 @@ import 'package:mangayomi/services/download_manager/download_queue_order.dart';
 import 'package:mangayomi/services/download_manager/download_isolate_pool.dart';
 import 'package:mangayomi/services/download_manager/m_downloader.dart';
 import 'package:mangayomi/services/download_manager/downloaded_manga_artifact.dart';
+import 'package:mangayomi/services/download_manager/downloaded_novel_artifact.dart';
 import 'package:mangayomi/services/get_video_list.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
 import 'package:mangayomi/services/http/m_client.dart';
@@ -124,7 +127,7 @@ Future<void> downloadChapter(
     );
 
     List<PageUrl> pageUrls = [];
-    PageUrl? novelPage;
+    Source? novelSource;
     List<PageUrl> pages = [];
     final StorageProvider storageProvider = StorageProvider();
     await storageProvider.requestPermission();
@@ -431,25 +434,22 @@ Future<void> downloadChapter(
       }
     } else if (itemType == ItemType.novel && chapter.url != null) {
       final manga = chapter.manga.value!;
-      final source = getSource(
+      final source = novelSource = getSource(
         manga.lang!,
         manga.source!,
         manga.sourceId,
         installedOnly: true,
       )!;
-      final chapterUrl = "${source.baseUrl}${chapter.url!.getUrlWithoutDomain}";
-      final cookie = MClient.getCookiesPref(chapterUrl);
-      final headers = htmlHeader;
-      if (cookie.isNotEmpty) {
-        final userAgent = ref.read(userAgentStateProvider);
-        headers.addAll(cookie);
-        headers[HttpHeaders.userAgentHeader] = userAgent;
-      }
-      final res = await http.get(Uri.parse(chapterUrl), headers: headers);
-      if (res.headers.containsKey("Location")) {
-        novelPage = PageUrl(res.headers["Location"]!);
-      } else {
-        novelPage = PageUrl(chapterUrl);
+      if (source.sourceCodeLanguage != SourceCodeLanguage.mana) {
+        final chapterUrl =
+            "${source.baseUrl}${chapter.url!.getUrlWithoutDomain}";
+        final cookie = MClient.getCookiesPref(chapterUrl);
+        if (cookie.isNotEmpty) {
+          final userAgent = ref.read(userAgentStateProvider);
+          htmlHeader.addAll(cookie);
+          htmlHeader[HttpHeaders.userAgentHeader] = userAgent;
+        }
+        await http.get(Uri.parse(chapterUrl), headers: htmlHeader);
       }
       isOk = true;
     }
@@ -628,29 +628,36 @@ Future<void> downloadChapter(
       }
     } else if (itemType == ItemType.novel) {
       final file = File(p.join(chapterDirectory.path, "$chapterName.html"));
-      if (!file.existsSync() && novelPage != null) {
-        final source = getSource(
-          manga.lang!,
-          manga.source!,
-          manga.sourceId,
-          installedOnly: true,
-        )!;
-        p.join(chapterDirectory.path, "$chapterName.html");
-        final html = await withExtensionService(
+      if (!await file.exists() &&
+          !await downloadedNovelEpub(chapterDirectory).exists()) {
+        final source = novelSource!;
+        final content = await withExtensionService(
           source,
           ref.read(androidProxyServerStateProvider),
-          (service) =>
-              service.getHtmlContent(chapter.manga.value!.name!, chapter.url!),
+          (service) async {
+            if (service is ManaExtensionService) {
+              return service.getNovelDocument(chapter.url!);
+            }
+            return ManaHtml(
+              await service.getHtmlContent(manga.name!, chapter.url!),
+            );
+          },
         );
-        if (html.isNotEmpty) {
-          await file.writeAsString(html);
-          await setProgress(
-            DownloadProgress(1, 1, itemType, isCompleted: true),
-          );
+        if (isDownloadCancelled(chapter) || downloadsPaused.value) {
+          keepAlive.close();
+          return;
         }
-      } else {
-        await setProgress(DownloadProgress(1, 1, itemType, isCompleted: true));
+        switch (content) {
+          case ManaEpub(:final bytes):
+            await saveDownloadedNovelEpub(chapterDirectory, bytes);
+          case ManaHtml(:final encodedHtml):
+            if (encodedHtml.isEmpty) {
+              throw const FormatException('The novel source returned no text.');
+            }
+            await file.writeAsString(encodedHtml);
+        }
       }
+      await setProgress(DownloadProgress(1, 1, itemType, isCompleted: true));
     } else if (hasM3U8File) {
       Object? lastError;
       StackTrace? lastStackTrace;

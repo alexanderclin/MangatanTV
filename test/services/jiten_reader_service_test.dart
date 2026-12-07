@@ -110,6 +110,22 @@ void main() {
           settings.search(JitenSurface.anime, '生物'),
           throwsA(isA<JitenReaderException>()),
         );
+        final romaji = await settings.parseSelection(
+          JitenSurface.manga,
+          'okita',
+        );
+        expect(romaji.single.surface, 'おきた');
+        expect(romaji.single.range, isNull);
+        expect(romaji.single.conjugations, ['past']);
+        expect(romaji.single.entry.spelling, '起きる');
+        expect(romaji.single.entry.reading, 'おきる');
+        expect(romaji.single.entry.toReaderCard()['readingIndex'], 1);
+        expect(romaji.single.entry.meanings.single.glosses, ['to wake up']);
+        final japanese = await settings.parseSelection(
+          JitenSurface.manga,
+          '。おきた',
+        );
+        expect(japanese.single.range, (start: 1, end: 4));
 
         await settings.disconnect();
         expect(settings.enabled, isFalse);
@@ -117,6 +133,46 @@ void main() {
       },
       () => MockClient((request) async {
         requests.add(request);
+        if (request.url.path == '/api/vocabulary/parse-normalised') {
+          expect(request.method, 'GET');
+          final punctuation = request.url.queryParameters['text'] == '。おきた';
+          return http.Response(
+            jsonEncode({
+              'normalisedText': punctuation ? '。おきた' : 'おきた',
+              'words': [
+                if (punctuation)
+                  {'wordId': 0, 'readingIndex': 0, 'originalText': '。'},
+                {
+                  'wordId': 1223640,
+                  'readingIndex': 1,
+                  'originalText': 'おきた',
+                  'conjugations': ['past', '(unstressed infinitive)'],
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.url.path == '/api/vocabulary/1223640/1/info') {
+          return http.Response(
+            jsonEncode({
+              'wordId': 1223640,
+              'mainReading': {'readingIndex': 1, 'text': 'おきる'},
+              'alternativeReadings': [
+                {'readingType': 0, 'text': '起きる'},
+              ],
+              'definitions': [
+                {
+                  'meanings': ['to wake up'],
+                  'pos': ['v1'],
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
         if (request.url.path == '/api/vocabulary/search') {
           return http.Response(
             jsonEncode({

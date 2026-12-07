@@ -10,13 +10,16 @@ diff --git a/src/apps/popup/popup.ts b/src/apps/popup/popup.ts
 +    if (!this._cardContext?.getClientRects().length) return;
 +
      const clamp = (value: number, min: number, max: number): number =>
-@@ -1042,2 +1045,9 @@ export class Popup {
+@@ -1042,2 +1045,12 @@ export class Popup {
        ...this.getDeckMembershipBlock(card),
-+      createElement('button', {
-+        attributes: { type: 'button' },
-+        innerText: 'Adjust lookup',
-+        handler: () => document.dispatchEvent(new CustomEvent('mangatan-jiten-adjust', {
-+          detail: { word: this._cardContext, sentence: this._sentence },
-+        })),
-+      }),
++      ...(!document.querySelector('[data-mangatan-quote]') ? [
++        createElement('button', {
++          attributes: { type: 'button' },
++          innerText: 'Adjust lookup',
++          style: { alignSelf: 'flex-start', fontSize: '0.75em', padding: '2px 6px' },
++          handler: () => document.dispatchEvent(new CustomEvent('mangatan-jiten-adjust', {
++            detail: { word: this._cardContext, sentence: this._sentence },
++          })),
++        }),
++      ] : []),
      );

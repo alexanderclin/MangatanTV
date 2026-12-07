@@ -6182,13 +6182,16 @@ class Popup {
             id: 'meta',
             class: 'subsection',
             children: [this.getPitchAccentBlock(card), this.getFrequencyBlock(card)].filter((block) => block !== null),
-        }), ...this.getDeckMembershipBlock(card), (0,_shared_dom_create_element__WEBPACK_IMPORTED_MODULE_2__.createElement)('button', {
-            attributes: { type: 'button' },
-            innerText: 'Adjust lookup',
-            handler: () => document.dispatchEvent(new CustomEvent('mangatan-jiten-adjust', {
-                detail: { word: this._cardContext, sentence: this._sentence },
-            })),
-        }));
+        }), ...this.getDeckMembershipBlock(card), ...(!document.querySelector('[data-mangatan-quote]') ? [
+            (0,_shared_dom_create_element__WEBPACK_IMPORTED_MODULE_2__.createElement)('button', {
+                attributes: { type: 'button' },
+                innerText: 'Adjust lookup',
+                style: { alignSelf: 'flex-start', fontSize: '0.75em', padding: '2px 6px' },
+                handler: () => document.dispatchEvent(new CustomEvent('mangatan-jiten-adjust', {
+                    detail: { word: this._cardContext, sentence: this._sentence },
+                })),
+            }),
+        ] : []));
     }
     groupDecksByType(card) {
         const groups = new Map();
@@ -8820,30 +8823,28 @@ window.openMangatanJitenSearchResult = async (entry, start, end) => {
     quote.replaceChildren(text.slice(0, start), word, text.slice(end));
     return openQuoteWord(word);
 };
-function handleAdjustLookup(event, lookupMode) {
+function handleAdjustLookup(event) {
     const { word, sentence } = event.detail;
     const chapter = document.getElementById('reader-content');
     if (!(word instanceof HTMLElement) || !chapter.contains(word))
         return;
-    const block = lookupMode ? chapter : word.closest(blockSelector) ?? chapter;
+    const block = word.closest(blockSelector) ?? chapter;
     let [start, end] = wordRange(word, block);
-    let text = lookupMode ? chapter.dataset.text : baseText(block.cloneNode(true));
-    if (!lookupMode) {
-        const sentenceStart = sentence ? text.lastIndexOf(sentence, start) : -1;
-        if (sentence && sentenceStart >= 0 && end <= sentenceStart + sentence.length) {
-            text = sentence;
-            start -= sentenceStart;
-            end -= sentenceStart;
-        }
-        else {
-            const boundary = /[。！？!?\n]/g;
-            const stops = Array.from(text.matchAll(boundary), (match) => match.index + 1);
-            const before = stops.filter((stop) => stop <= start).pop() ?? 0;
-            const after = stops.find((stop) => stop >= end) ?? text.length;
-            text = text.slice(before, after);
-            start -= before;
-            end -= before;
-        }
+    let text = baseText(block.cloneNode(true));
+    const sentenceStart = sentence ? text.lastIndexOf(sentence, start) : -1;
+    if (sentence && sentenceStart >= 0 && end <= sentenceStart + sentence.length) {
+        text = sentence;
+        start -= sentenceStart;
+        end -= sentenceStart;
+    }
+    else {
+        const boundary = /[。！？!?\n]/g;
+        const stops = Array.from(text.matchAll(boundary), (match) => match.index + 1);
+        const before = stops.filter((stop) => stop <= start).pop() ?? 0;
+        const after = stops.find((stop) => stop >= end) ?? text.length;
+        text = text.slice(before, after);
+        start -= before;
+        end -= before;
     }
     if (start >= end || end > text.length)
         return;
@@ -8893,6 +8894,7 @@ window.startMangatanJitenReader = async (markIPlusOne, lookupMode = false) => {
     if (!chapter)
         return;
     started = true;
+    chapter.toggleAttribute('data-mangatan-quote', lookupMode);
     (0,_transport__WEBPACK_IMPORTED_MODULE_0__.configure)(markIPlusOne);
     const parser = new _reader_background_worker_parser_parse_controller__WEBPACK_IMPORTED_MODULE_9__.ParseController();
     new _reader_background_worker_lib_background_command_handler_collection__WEBPACK_IMPORTED_MODULE_6__.BackgroundCommandHandlerCollection(new _reader_background_worker_parser_parse_command_handler__WEBPACK_IMPORTED_MODULE_7__.ParseCommandHandler(parser), new _reader_background_worker_parser_abort_request_command_handler__WEBPACK_IMPORTED_MODULE_8__.AbortRequestCommandHandler(parser), new _reader_background_worker_jiten_card_actions_add_to_study_deck_command_handler__WEBPACK_IMPORTED_MODULE_10__.AddToStudyDeckCommandHandler(), new _reader_background_worker_jiten_card_actions_fetch_study_decks_command_handler__WEBPACK_IMPORTED_MODULE_11__.FetchStudyDecksCommandHandler(), new _reader_background_worker_jiten_card_actions_grade_card_command_handler__WEBPACK_IMPORTED_MODULE_12__.GradeCardCommandHandler(), new _reader_background_worker_jiten_card_actions_forget_card_command_handler__WEBPACK_IMPORTED_MODULE_13__.ForgetCardCommandHandler(), new _reader_background_worker_jiten_card_actions_run_deck_action_command_handler__WEBPACK_IMPORTED_MODULE_14__.RunDeckActionCommandHandler(), new _reader_background_worker_jiten_card_actions_update_card_state_command_handler__WEBPACK_IMPORTED_MODULE_15__.UpdateCardStateCommandHandler()).listen();
@@ -8901,7 +8903,9 @@ window.startMangatanJitenReader = async (markIPlusOne, lookupMode = false) => {
     _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.textHighlighterOptions.newStates = await (0,_shared_configuration_get_configuration__WEBPACK_IMPORTED_MODULE_18__.getConfiguration)('newStates');
     _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.popupManager = new _reader_apps_popup_popup_manager__WEBPACK_IMPORTED_MODULE_4__.PopupManager();
     _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.wordEventDelegator.initialise();
-    document.addEventListener('mangatan-jiten-adjust', (event) => handleAdjustLookup(event, lookupMode));
+    if (!lookupMode) {
+        document.addEventListener('mangatan-jiten-adjust', handleAdjustLookup);
+    }
     (0,_shared_messages_receiving_receive_background_message__WEBPACK_IMPORTED_MODULE_20__.receiveBackgroundMessage)('toast', _shared_dom_display_toast__WEBPACK_IMPORTED_MODULE_19__.displayToast);
     (0,_shared_messages_receiving_on_broadcast_message__WEBPACK_IMPORTED_MODULE_16__.onBroadcastMessage)('cardStateUpdated', (wordId, readingIndex, state, deckIds) => {
         _reader_apps_integration_registry__WEBPACK_IMPORTED_MODULE_2__.Registry.updateCard(wordId, readingIndex, state, deckIds);

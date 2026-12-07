@@ -162,16 +162,16 @@ void paintJitenOcrMarks(
             (to - from) * rect.width,
             2,
           );
-    final paint = Paint()..color = color;
     if (oneUnknown && word.isNew) {
-      paint.shader = ui.Gradient.linear(
-        mark.topLeft,
-        mark.topLeft + const Offset(3, 3),
-        [color, color, jitenIPlusOneColor, jitenIPlusOneColor],
-        const [0, 0.5, 0.5, 1],
-        ui.TileMode.repeated,
+      canvas.drawRect(
+        mark,
+        Paint()
+          ..color = jitenIPlusOneColor.withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 0.65),
       );
     }
-    canvas.drawRect(mark, paint);
+    canvas.drawRect(mark, Paint()..color = color);
   }
 }

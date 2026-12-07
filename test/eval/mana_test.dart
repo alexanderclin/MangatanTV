@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -47,6 +48,7 @@ class Target {
   }
   async getChapterData(content, chapter) {
     if (content !== "series/a+b") throw Error("Content identifier was changed");
+    if (chapter === "ebook") return { document: await this.http.get("/epub") };
     if (chapter === "chapter#one") {
       return { document: await this.http.get("/novel") };
     }
@@ -183,6 +185,11 @@ void main() {
     'runs Mana browsing, search, chapter and image APIs through QuickJS',
     () async {
       FlutterSecureStorage.setMockInitialValues({});
+      final epub = ZipEncoder().encodeBytes(
+        Archive()..addFile(
+          ArchiveFile.string('META-INF/container.xml', '<container/>'),
+        ),
+      );
       final service = ManaExtensionService(
         Source(
           id: 531,
@@ -216,6 +223,12 @@ void main() {
                 200,
                 headers: {'content-type': 'text/plain'},
               );
+            case '/epub':
+              return http.Response.bytes(
+                epub,
+                200,
+                headers: {'content-type': 'application/octet-stream'},
+              );
             case '/page.jpg':
               expect(request.url.hasFragment, isFalse);
               expect(request.headers['x-image-key'], 'test');
@@ -247,6 +260,15 @@ void main() {
         result.chapters!.last.url!,
       );
       expect(jsonDecode(html), '<p>&lt;one&gt; &amp; two</p>');
+      final novel = await service.getNovelDocument(
+        Uri.parse(result.chapters!.last.url!)
+            .replace(
+              queryParameters: {'content': 'series/a+b', 'chapter': 'ebook'},
+            )
+            .toString(),
+      );
+      expect(novel, isA<ManaEpub>());
+      expect((novel as ManaEpub).bytes, epub);
     },
     skip:
         !Platform.isWindows &&

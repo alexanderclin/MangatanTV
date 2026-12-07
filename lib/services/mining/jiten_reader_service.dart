@@ -192,6 +192,151 @@ class JitenReaderSettings extends ChangeNotifier {
     throw const JitenReaderException('Jiten returned invalid search results.');
   }
 
+  Future<List<JitenParseMatch>> parseSelection(
+    JitenSurface surface,
+    String selection,
+  ) async {
+    final key = _apiKey;
+    if (key == null || !enabledFor(surface)) {
+      throw const JitenReaderException('Connect Jiten in Settings.');
+    }
+    if (selection.isEmpty || selection.length > 200) return const [];
+    final response = await _request(
+      key,
+      _JitenRequest(
+        '/api/vocabulary/parse-normalised',
+        query: {'text': selection},
+      ),
+    );
+    if (response['status'] != 200) {
+      throw const JitenReaderException('Could not parse this text with Jiten.');
+    }
+    final data = jsonDecode(response['body'] as String);
+    if (data case {
+      'normalisedText': final String normalised,
+      'words': final List words,
+    }) {
+      final positioned =
+          normalised == selection &&
+          words
+                  .map((word) => word is Map ? word['originalText'] : null)
+                  .join() ==
+              selection;
+      final matches =
+          <
+            ({
+              (int, int) id,
+              String text,
+              int offset,
+              List<String> conjugations,
+            })
+          >[];
+      var offset = 0;
+      for (final word in words) {
+        if (word case {
+          'wordId': final int id,
+          'readingIndex': final int reading,
+          'originalText': final String text,
+        }) {
+          if (id > 0 && reading >= 0 && text.isNotEmpty) {
+            matches.add((
+              id: (id, reading),
+              text: text,
+              offset: offset,
+              conjugations: JitenDictionaryEntry._strings(word['conjugations'])
+                  .where((form) => !form.startsWith('('))
+                  .toList(),
+            ));
+          }
+          offset += text.length;
+        }
+      }
+      final ids = matches.map((match) => match.id).toSet().take(25).toList();
+      final entries = <(int, int), JitenDictionaryEntry>{};
+      for (var start = 0; start < ids.length; start += 6) {
+        final batch = ids.skip(start).take(6);
+        final lookups = await Future.wait(
+          batch.map((id) => _parsedDictionaryEntry(key, id)),
+        );
+        for (final entry in lookups.whereType<JitenDictionaryEntry>()) {
+          entries[(entry.wordId, entry.readingIndex)] = entry;
+        }
+      }
+      return [
+        for (final match in matches)
+          if (entries[match.id] case final entry?)
+            (
+              entry: entry,
+              surface: match.text,
+              range: positioned
+                  ? (start: match.offset, end: match.offset + match.text.length)
+                  : null,
+              conjugations: match.conjugations,
+            ),
+      ];
+    }
+    throw const JitenReaderException('Jiten returned invalid parse results.');
+  }
+
+  Future<JitenDictionaryEntry?> _parsedDictionaryEntry(
+    String key,
+    (int, int) id,
+  ) async {
+    final (wordId, readingIndex) = id;
+    final response = await _request(
+      key,
+      _JitenRequest(
+        '/api/vocabulary/$wordId/$readingIndex/info',
+        query: const {},
+      ),
+    );
+    if (response['status'] == 404) return null;
+    if (response['status'] != 200) {
+      throw const JitenReaderException('Could not load the parsed entries.');
+    }
+    final data = jsonDecode(response['body'] as String);
+    if (data
+        case {
+          'wordId': final int foundId,
+          'mainReading': {
+            'readingIndex': final int foundReading,
+            'text': final String ruby,
+          },
+        }
+        when foundId == wordId && foundReading == readingIndex) {
+      final alternatives = data['alternativeReadings'];
+      final kanji = alternatives is List
+          ? alternatives
+                .whereType<Map>()
+                .where(
+                  (reading) =>
+                      reading['readingType'] == 0 && reading['text'] is String,
+                )
+                .firstOrNull
+          : null;
+      final spelling = kanji?['text'] as String?;
+      final definitions = data['definitions'];
+      return JitenDictionaryEntry._decode({
+        'wordId': wordId,
+        'readingIndex': readingIndex,
+        'text': spelling ?? ruby.replaceAll(RegExp(r'\[[^\]]*\]'), ''),
+        'rubyText': ruby,
+        'frequencyRank': (data['mainReading'] as Map)['frequencyRank'],
+        'partsOfSpeech': data['partsOfSpeech'],
+        'senses': [
+          if (definitions is List)
+            for (final sense in definitions.whereType<Map>())
+              if (sense['restrictedToReadingIndices'] is! List ||
+                  (sense['restrictedToReadingIndices'] as List).contains(
+                    readingIndex,
+                  ))
+                {'meanings': sense['meanings'], 'partsOfSpeech': sense['pos']},
+        ],
+      });
+    }
+    return null;
+  }
+
   Future<List<List<JitenWord>>> _parse(
     String key,
     List<String> text,
@@ -207,6 +352,13 @@ class JitenReaderSettings extends ChangeNotifier {
     return decodeJitenWords(text, jsonDecode(response['body'] as String));
   }
 }
+
+typedef JitenParseMatch = ({
+  JitenDictionaryEntry entry,
+  String surface,
+  ({int start, int end})? range,
+  List<String> conjugations,
+});
 
 class JitenDictionaryEntry {
   const JitenDictionaryEntry._(

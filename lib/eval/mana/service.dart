@@ -18,6 +18,20 @@ import 'package:mangayomi/src/rust/api/epub.dart';
 import 'filters.dart';
 import 'runtime.dart';
 
+sealed class ManaNovelDocument {
+  const ManaNovelDocument();
+}
+
+class ManaEpub extends ManaNovelDocument {
+  const ManaEpub(this.bytes);
+  final Uint8List bytes;
+}
+
+class ManaHtml extends ManaNovelDocument {
+  const ManaHtml(this.encodedHtml);
+  final String encodedHtml;
+}
+
 class ManaExtensionService implements ExtensionService {
   ManaExtensionService(this.source, {http.Client? client})
     : _runtime = ManaRuntime(source, client: client);
@@ -228,36 +242,68 @@ class ManaExtensionService implements ExtensionService {
     return pages;
   }
 
-  @override
-  Future<String> getHtmlContent(String name, String url) async {
+  Future<ManaNovelDocument> getNovelDocument(String url) async {
     final chapter = await _chapter(url);
-    if (_map(chapter['document']) case {
-      'data': final String data,
-      'type': final String type,
-    }) {
+    final document = _map(chapter['document']);
+    if (document?['data'] case final String data) {
       final bytes = base64Decode(data);
-      if (type.startsWith('text/html') ||
-          type.startsWith('application/xhtml+xml')) {
-        return jsonEncode(utf8.decode(bytes, allowMalformed: true));
+      final type = (document?['type'] as String?)
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
+      if (type == 'application/epub+zip' || _hasEpubContainer(bytes)) {
+        return ManaEpub(bytes);
       }
-      if (type.startsWith('text/')) {
+      if (type == 'text/html' || type == 'application/xhtml+xml') {
+        return ManaHtml(jsonEncode(utf8.decode(bytes, allowMalformed: true)));
+      }
+      if (type?.startsWith('text/') == true) {
         final lines = utf8.decode(bytes, allowMalformed: true).split('\n');
-        return jsonEncode(
-          lines
-              .map((line) => '<p>${const HtmlEscape().convert(line)}</p>')
-              .join(),
-        );
-      }
-      if (type.startsWith('application/epub+zip')) {
-        final book = await parseEpubFromBytes(epubBytes: bytes, fullData: true);
-        return jsonEncode(
-          book.chapters.map((chapter) => chapter.content).join(),
+        return ManaHtml(
+          jsonEncode(
+            lines
+                .map((line) => '<p>${const HtmlEscape().convert(line)}</p>')
+                .join(),
+          ),
         );
       }
     }
     throw const FormatException(
       'This Mana chapter does not contain a supported novel document.',
     );
+  }
+
+  static bool _hasEpubContainer(Uint8List bytes) {
+    if (bytes.length < 4 ||
+        bytes[0] != 0x50 ||
+        bytes[1] != 0x4b ||
+        bytes[2] != 0x03 ||
+        bytes[3] != 0x04) {
+      return false;
+    }
+    try {
+      return ZipDecoder()
+              .decodeBytes(bytes)
+              .findFile('META-INF/container.xml') !=
+          null;
+    } on Exception {
+      return false;
+    }
+  }
+
+  @override
+  Future<String> getHtmlContent(String name, String url) async {
+    final document = await getNovelDocument(url);
+    switch (document) {
+      case ManaHtml(:final encodedHtml):
+        return encodedHtml;
+      case ManaEpub(:final bytes):
+        final book = await parseEpubFromBytes(epubBytes: bytes, fullData: true);
+        return jsonEncode(
+          book.chapters.map((chapter) => chapter.content).join(),
+        );
+    }
   }
 
   Future<Uint8List> fetchImage(String url, {required bool cover}) async {

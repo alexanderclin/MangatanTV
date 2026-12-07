@@ -6,9 +6,11 @@ import 'package:html/dom.dart' as dom;
 import 'package:mangayomi/src/rust/api/epub.dart';
 import 'package:html/parser.dart';
 import 'package:mangayomi/eval/lib.dart';
+import 'package:mangayomi/eval/mana/service.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/providers/browse_state_provider.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
+import 'package:mangayomi/services/download_manager/downloaded_novel_artifact.dart';
 import 'package:mangayomi/utils/utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -71,8 +73,10 @@ class EpubDocumentCache {
 
   void clear() => _entries.clear();
 
-  Future<CachedEpubDocument> _load(String path) async {
-    final book = await _loader(path);
+  Future<CachedEpubDocument> _load(String path) async =>
+      _prepare(await _loader(path));
+
+  static CachedEpubDocument _prepare(EpubNovel book) {
     final html = selectEpubChapterContent(book, null);
     if (!readerHtmlHasRenderableContent(html)) {
       throw const FormatException(
@@ -98,13 +102,50 @@ class EpubDocumentCache {
 
 final epubDocumentCache = EpubDocumentCache();
 
+Future<(String, EpubNovel?)> openManaNovelDocument(
+  ManaNovelDocument document,
+) async {
+  switch (document) {
+    case ManaEpub(:final bytes):
+      final book = await parseEpubFromBytes(epubBytes: bytes, fullData: true);
+      final prepared = EpubDocumentCache._prepare(book);
+      return (prepared.html, prepared.book);
+    case ManaHtml(:final encodedHtml):
+      return _openNovelHtml(encodedHtml);
+  }
+}
+
+(String, EpubNovel?) _openNovelHtml(String html) {
+  final stripped =
+      html.length >= 2 && html.startsWith('"') && html.endsWith('"')
+      ? html.substring(1, html.length - 1)
+      : html;
+  return (buildReaderHtml(stripped), null);
+}
+
+Future<(String, EpubNovel?)?> openDownloadedNovel(Directory directory) async {
+  final epub = downloadedNovelEpub(directory);
+  if (await epub.exists()) {
+    final document = await epubDocumentCache.load(epub.path);
+    return (document.html, document.book);
+  }
+  if (await directory.exists()) {
+    await for (final entity in directory.list()) {
+      // Legacy downloads used different filename sanitisation than the reader.
+      if (entity is File && entity.path.toLowerCase().endsWith('.html')) {
+        return _openNovelHtml(await entity.readAsString());
+      }
+    }
+  }
+  return null;
+}
+
 @riverpod
 Future<(String, EpubNovel?)> getHtmlContent(
   Ref ref, {
   required Chapter chapter,
 }) async {
   final keepAlive = ref.keepAlive();
-  (String, EpubNovel?)? result;
   try {
     if (!chapter.manga.isLoaded) {
       chapter.manga.loadSync();
@@ -120,10 +161,10 @@ Future<(String, EpubNovel?)> getHtmlContent(
         // footnotes, and SVG resources from the materialized EPUB session.
         // The compatibility Flutter renderer still sanitizes this through
         // buildReaderHtml when it is used as a fallback.
-        result = (document.html, document.book);
+        return (document.html, document.book);
       } catch (error) {
         final message = const HtmlEscape().convert(error.toString());
-        result = (
+        return (
           buildReaderHtml(
             '<p><strong>Unable to open this EPUB chapter.</strong></p>'
             '<p>$message</p>',
@@ -132,72 +173,37 @@ Future<(String, EpubNovel?)> getHtmlContent(
         );
       }
     }
-    if (result == null) {
-      final storageProvider = StorageProvider();
-      final mangaMainDirectory = await storageProvider.getMangaMainDirectory(
-        chapter,
+
+    final storageProvider = StorageProvider();
+    final mangaMainDirectory = await storageProvider.getMangaMainDirectory(
+      chapter,
+    );
+    final chapterDirectory = (await storageProvider.getMangaChapterDirectory(
+      chapter,
+      mangaMainDirectory: mangaMainDirectory,
+    ))!;
+    final saved = await openDownloadedNovel(chapterDirectory);
+    if (saved != null) return saved;
+
+    final manga = chapter.manga.value!;
+    final source = getSource(
+      manga.lang!,
+      manga.source!,
+      manga.sourceId,
+      installedOnly: true,
+    );
+    final proxyServer = ref.read(androidProxyServerStateProvider);
+    return await withExtensionService(source!, proxyServer, (service) async {
+      if (service is ManaExtensionService) {
+        final document = await service.getNovelDocument(chapter.url!);
+        return openManaNovelDocument(document);
+      }
+      return _openNovelHtml(
+        await service.getHtmlContent(manga.name!, chapter.url!),
       );
-      final chapterDirectory = (await storageProvider.getMangaChapterDirectory(
-        chapter,
-        mangaMainDirectory: mangaMainDirectory,
-      ))!;
-
-      // Locate the downloaded file by globbing for the single *.html in the
-      // chapter directory rather than reconstructing its name. The downloader
-      // sanitises forbidden characters to spaces while getMangaChapterDirectory
-      // uses underscores, and the old lookup used the raw chapter.name, so any
-      // title containing a colon (etc.) never matched: htmlFile.exists() was
-      // always false and offline reading fell through to the network and hung.
-      // A folder holds exactly one file, so a glob is correct regardless of
-      // which sanitiser wrote it. See #817.
-      File? localFile;
-      if (chapterDirectory.existsSync()) {
-        for (final entity in chapterDirectory.listSync()) {
-          if (entity is File && entity.path.toLowerCase().endsWith('.html')) {
-            localFile = entity;
-            break;
-          }
-        }
-      }
-
-      if (localFile != null) {
-        // Downloaded: render straight from disk, so it works fully offline with
-        // no extension service or network. The file holds the raw getHtmlContent
-        // output (quote-wrapped, like the network path); routing it back through
-        // cleanHtmlContent renders a blank page, so strip the outer quotes and
-        // hand it to buildReaderHtml directly.
-        final raw = await localFile.readAsString();
-        final stripped =
-            raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')
-            ? raw.substring(1, raw.length - 1)
-            : raw;
-        result = (buildReaderHtml(stripped), null);
-      } else {
-        // Not downloaded: fetch from the source (needs network).
-        final source = getSource(
-          chapter.manga.value!.lang!,
-          chapter.manga.value!.source!,
-          chapter.manga.value!.sourceId,
-          installedOnly: true,
-        );
-        final proxyServer = ref.read(androidProxyServerStateProvider);
-        final html = await withExtensionService(
-          source!,
-          proxyServer,
-          (service) async => await service.getHtmlContent(
-            chapter.manga.value!.name!,
-            chapter.url!,
-          ),
-        );
-        result = (buildReaderHtml(html.substring(1, html.length - 1)), null);
-      }
-    }
-
+    });
+  } finally {
     keepAlive.close();
-    return result;
-  } catch (e) {
-    keepAlive.close();
-    rethrow;
   }
 }
 

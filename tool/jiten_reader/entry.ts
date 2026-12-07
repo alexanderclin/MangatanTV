@@ -185,28 +185,26 @@ type DictionaryCard = Omit<JitenCard, 'cardState' | 'deckIds' | 'pitchAccents'>;
   return openQuoteWord(word);
 };
 
-function handleAdjustLookup(event: Event, lookupMode: boolean): void {
+function handleAdjustLookup(event: Event): void {
   const { word, sentence } = (event as CustomEvent<{ word?: HTMLElement; sentence?: string }>).detail;
   const chapter = document.getElementById('reader-content')!;
   if (!(word instanceof HTMLElement) || !chapter.contains(word)) return;
-  const block = lookupMode ? chapter : word.closest<HTMLElement>(blockSelector) ?? chapter;
+  const block = word.closest<HTMLElement>(blockSelector) ?? chapter;
   let [start, end] = wordRange(word, block);
-  let text = lookupMode ? chapter.dataset.text! : baseText(block.cloneNode(true) as Element);
-  if (!lookupMode) {
-    const sentenceStart = sentence ? text.lastIndexOf(sentence, start) : -1;
-    if (sentence && sentenceStart >= 0 && end <= sentenceStart + sentence.length) {
-      text = sentence;
-      start -= sentenceStart;
-      end -= sentenceStart;
-    } else {
-      const boundary = /[。！？!?\n]/g;
-      const stops = Array.from(text.matchAll(boundary), (match) => match.index + 1);
-      const before = stops.filter((stop) => stop <= start).pop() ?? 0;
-      const after = stops.find((stop) => stop >= end) ?? text.length;
-      text = text.slice(before, after);
-      start -= before;
-      end -= before;
-    }
+  let text = baseText(block.cloneNode(true) as Element);
+  const sentenceStart = sentence ? text.lastIndexOf(sentence, start) : -1;
+  if (sentence && sentenceStart >= 0 && end <= sentenceStart + sentence.length) {
+    text = sentence;
+    start -= sentenceStart;
+    end -= sentenceStart;
+  } else {
+    const boundary = /[。！？!?\n]/g;
+    const stops = Array.from(text.matchAll(boundary), (match) => match.index + 1);
+    const before = stops.filter((stop) => stop <= start).pop() ?? 0;
+    const after = stops.find((stop) => stop >= end) ?? text.length;
+    text = text.slice(before, after);
+    start -= before;
+    end -= before;
   }
   if (start >= end || end > text.length) return;
   void (window as any).flutter_inappwebview.callHandler(
@@ -259,6 +257,7 @@ function handleAdjustLookup(event: Event, lookupMode: boolean): void {
   const chapter = document.getElementById('reader-content');
   if (!chapter) return;
   started = true;
+  chapter.toggleAttribute('data-mangatan-quote', lookupMode);
   configure(markIPlusOne);
 
   const parser = new ParseController();
@@ -278,7 +277,9 @@ function handleAdjustLookup(event: Event, lookupMode: boolean): void {
   Registry.textHighlighterOptions.newStates = await getConfiguration('newStates');
   Registry.popupManager = new PopupManager();
   Registry.wordEventDelegator.initialise();
-  document.addEventListener('mangatan-jiten-adjust', (event) => handleAdjustLookup(event, lookupMode));
+  if (!lookupMode) {
+    document.addEventListener('mangatan-jiten-adjust', handleAdjustLookup);
+  }
   receiveBackgroundMessage('toast', displayToast);
   onBroadcastMessage('cardStateUpdated', (wordId, readingIndex, state, deckIds) => {
     Registry.updateCard(wordId, readingIndex, state, deckIds);

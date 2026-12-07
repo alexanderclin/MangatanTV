@@ -330,12 +330,13 @@ class _JitenLookupState extends State<_JitenLookup> {
                     PopupMenuItem(value: 'easy', child: Text('Easy')),
                   ],
                 ),
-                TextButton(
+                IconButton(
+                  tooltip: 'Adjust lookup',
                   onPressed:
                       _controller != null && !_busy && _passage.isNotEmpty
                       ? _adjust
                       : null,
-                  child: const Text('Adjust lookup'),
+                  icon: const Icon(Icons.tune),
                 ),
                 TextButton(
                   onPressed: _hasWord && !_busy ? _addToDeck : null,
@@ -391,27 +392,6 @@ class _JitenLookupState extends State<_JitenLookup> {
                           data.args.firstOrNull,
                           surface: widget.surface,
                         );
-                      },
-                    );
-                    controller.addJavaScriptHandler(
-                      handlerName: 'jitenAdjustLookup',
-                      callback: (JavaScriptHandlerFunctionData data) {
-                        if (!mounted ||
-                            !data.isMainFrame ||
-                            !_sameDocument(
-                              data.requestUrl.toString(),
-                              document,
-                            )) {
-                          return false;
-                        }
-                        final target = parseJitenLookupTarget(
-                          data.args.firstOrNull,
-                        );
-                        if (target == null || target.text != _passage) {
-                          return false;
-                        }
-                        unawaited(_adjust(selection: target.selection));
-                        return true;
                       },
                     );
                   },

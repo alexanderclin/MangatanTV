@@ -37,7 +37,7 @@ class _JitenAdjustLookupState extends State<JitenAdjustLookup> {
   int _revision = 0;
   bool _loading = false;
   String? _message;
-  List<JitenDictionaryEntry> _entries = const [];
+  List<JitenParseMatch> _entries = const [];
 
   JitenSelection get _selection =>
       (start: _boundaries[_start], end: _boundaries[_end]);
@@ -80,7 +80,7 @@ class _JitenAdjustLookupState extends State<JitenAdjustLookup> {
     });
   }
 
-  Future<void> _search() async {
+  Future<void> _search({bool parse = false}) async {
     final selection = _selection;
     final selected = widget.text
         .substring(selection.start, selection.end)
@@ -96,15 +96,28 @@ class _JitenAdjustLookupState extends State<JitenAdjustLookup> {
       _message = null;
     });
     try {
-      final entries = await JitenReaderSettings.instance.search(
-        widget.surface,
-        selected,
-      );
+      final settings = JitenReaderSettings.instance;
+      final entries = parse
+          ? await settings.parseSelection(widget.surface, selected)
+          : [
+              for (final entry in await settings.search(
+                widget.surface,
+                selected,
+              ))
+                (
+                  entry: entry,
+                  surface: '',
+                  range: null,
+                  conjugations: const <String>[],
+                ),
+            ];
       if (!mounted || revision != _revision) return;
       setState(() {
         _entries = entries;
         if (entries.isEmpty) {
-          _message = 'No matches. Try adjusting the selection.';
+          _message = parse
+              ? 'Jiten found no words in this selection.'
+              : 'No dictionary matches. Try View parse results.';
         }
       });
       if (entries.isNotEmpty) {
@@ -117,6 +130,8 @@ class _JitenAdjustLookupState extends State<JitenAdjustLookup> {
       setState(() {
         _message = error is JitenReaderException
             ? error.message
+            : parse
+            ? 'Could not parse this text with Jiten.'
             : 'Could not search Jiten.';
       });
     } finally {
@@ -127,6 +142,9 @@ class _JitenAdjustLookupState extends State<JitenAdjustLookup> {
   @override
   Widget build(BuildContext context) {
     final selection = _selection;
+    final selectedText = widget.text.substring(selection.start, selection.end);
+    final selectedStart =
+        selection.start + selectedText.length - selectedText.trimLeft().length;
     final colors = Theme.of(context).colorScheme;
     return Shortcuts(
       shortcuts: const {
@@ -235,6 +253,10 @@ class _JitenAdjustLookupState extends State<JitenAdjustLookup> {
                       onPressed: () => Navigator.pop(context),
                       child: const Text('Cancel'),
                     ),
+                    TextButton(
+                      onPressed: _loading ? null : () => _search(parse: true),
+                      child: const Text('View parse results'),
+                    ),
                     FilledButton(
                       autofocus: true,
                       onPressed: _loading ? null : _search,
@@ -252,12 +274,25 @@ class _JitenAdjustLookupState extends State<JitenAdjustLookup> {
                   child: ListView.builder(
                     itemCount: _entries.length,
                     itemBuilder: (context, index) {
-                      final entry = _entries[index];
+                      final match = _entries[index];
+                      final entry = match.entry;
                       final reading = entry.reading;
                       final senses = entry.meanings
                           .take(2)
                           .map((sense) => sense.glosses.join(', '))
                           .join(' · ');
+                      final details = [
+                        if (match.surface.isNotEmpty) match.surface,
+                        ...match.conjugations,
+                        if (senses.isNotEmpty) senses,
+                      ].join(' · ');
+                      final range = match.range;
+                      final target = range == null
+                          ? selection
+                          : (
+                              start: selectedStart + range.start,
+                              end: selectedStart + range.end,
+                            );
                       return ListTile(
                         focusNode: index == 0 ? _firstResult : null,
                         title: Text(
@@ -265,15 +300,15 @@ class _JitenAdjustLookupState extends State<JitenAdjustLookup> {
                               ? entry.spelling
                               : '${entry.spelling} ($reading)',
                         ),
-                        subtitle: senses.isEmpty
+                        subtitle: details.isEmpty
                             ? null
                             : Text(
-                                senses,
+                                details,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
                         onTap: () => Navigator.pop(context, (
-                          selection: selection,
+                          selection: target,
                           entry: entry,
                         )),
                       );
