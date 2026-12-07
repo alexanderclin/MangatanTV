@@ -10,6 +10,7 @@ import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/library/library_screen.dart';
 import 'package:mangayomi/modules/library/providers/isar_providers.dart';
 import 'package:mangayomi/modules/library/providers/library_state_provider.dart';
+import 'package:mangayomi/modules/library/widgets/import_browser_screen.dart';
 import 'package:mangayomi/modules/library/widgets/library_dialogs.dart';
 import 'package:mangayomi/modules/library/widgets/library_settings_sheet.dart';
 import 'package:mangayomi/modules/library/widgets/search_text_form_field.dart';
@@ -114,6 +115,12 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
       showImportLocalDialog(context, itemType);
     } else if (value == 3 && itemType == ItemType.anime) {
       addTorrent(context);
+    } else if (value == 4) {
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ImportBrowserScreen(itemType: itemType),
+        ),
+      );
     }
   }
 
@@ -261,6 +268,7 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
                 (context.l10n.update_library, 0),
                 (l10n.open_random_entry, 1),
                 (l10n.import, 2),
+                if (canOpenImportBrowser) (importBrowserLabel, 4),
                 if (itemType == ItemType.anime) (l10n.torrent_stream, 3),
               ];
               return IconButton(
@@ -298,6 +306,12 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
                 icon: Symbols.file_open_rounded,
                 onSelected: () => _onLibraryMenu(context, ref, 2, manga),
               ),
+              if (canOpenImportBrowser)
+                ShioriMenuItem(
+                  label: importBrowserLabel,
+                  icon: Symbols.language_rounded,
+                  onSelected: () => _onLibraryMenu(context, ref, 4, manga),
+                ),
               if (itemType == ItemType.anime)
                 ShioriMenuItem(
                   label: l10n.torrent_stream,
