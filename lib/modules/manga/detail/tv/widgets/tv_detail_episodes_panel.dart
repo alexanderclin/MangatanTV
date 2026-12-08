@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mangayomi/models/chapter.dart';
+import 'package:mangayomi/modules/manga/detail/widgets/reddit_discussion_menu.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:shiori/shiori.dart';
 
@@ -14,6 +15,7 @@ class TvDetailEpisodesPanel extends StatelessWidget {
     required this.loading,
     required this.onExitLeft,
     required this.onOpen,
+    required this.onDiscussion,
   });
 
   final List<Chapter> episodes;
@@ -21,6 +23,7 @@ class TvDetailEpisodesPanel extends StatelessWidget {
   final bool loading;
   final VoidCallback onExitLeft;
   final ValueChanged<Chapter> onOpen;
+  final ValueChanged<Chapter> onDiscussion;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +67,7 @@ class TvDetailEpisodesPanel extends StatelessWidget {
                         index: i,
                         isResume: ep.id != null && ep.id == resumeId,
                         onOpen: () => onOpen(ep),
+                        onDiscussion: () => onDiscussion(ep),
                         onExitLeft: onExitLeft,
                       );
                     },
@@ -83,6 +87,7 @@ class TvDetailEpisodeRow extends StatefulWidget {
     required this.index,
     required this.isResume,
     required this.onOpen,
+    required this.onDiscussion,
     required this.onExitLeft,
   });
 
@@ -91,6 +96,7 @@ class TvDetailEpisodeRow extends StatefulWidget {
   final int index;
   final bool isResume;
   final VoidCallback onOpen;
+  final VoidCallback onDiscussion;
   final VoidCallback onExitLeft;
 
   @override
@@ -119,6 +125,11 @@ class _TvDetailEpisodeRowState extends State<TvDetailEpisodeRow> {
         }
         if (event is KeyDownEvent && isTvSelectKey(event.logicalKey)) {
           widget.onOpen();
+          return KeyEventResult.handled;
+        }
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.arrowRight) {
+          widget.onDiscussion();
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
@@ -210,6 +221,13 @@ class _TvDetailEpisodeRowState extends State<TvDetailEpisodeRow> {
                     color: context.shiori.color.fgMuted,
                   ),
                 ),
+              ExcludeFocus(
+                child: IconButton(
+                  tooltip: redditDiscussionLabel,
+                  icon: const Icon(Symbols.forum_rounded, size: 18),
+                  onPressed: widget.onDiscussion,
+                ),
+              ),
             ],
           ),
         ),

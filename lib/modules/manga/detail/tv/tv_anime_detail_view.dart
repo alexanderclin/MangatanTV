@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:mangayomi/modules/manga/detail/widgets/reddit_discussion_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -270,6 +271,12 @@ class _TvAnimeDetailViewState extends ConsumerState<TvAnimeDetailView> {
                                       context,
                                       ignoreIsRead: true,
                                     ),
+                                    onDiscussion: (chapter) =>
+                                        openRedditDiscussionMenu(
+                                          context,
+                                          manga,
+                                          chapter,
+                                        ),
                                   ),
                           ),
                         ],

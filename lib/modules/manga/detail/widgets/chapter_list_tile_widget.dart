@@ -22,6 +22,7 @@ import 'package:mangayomi/utils/extensions/chapter_extensions.dart';
 import 'package:mangayomi/utils/extensions/string_extensions.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:mangayomi/modules/manga/detail/providers/state_providers.dart';
+import 'package:mangayomi/modules/manga/detail/widgets/reddit_discussion_menu.dart';
 import 'package:mangayomi/modules/manga/download/download_page_widget.dart';
 import 'package:mangayomi/modules/manga/download/providers/download_provider.dart';
 import 'package:mangayomi/providers/reader_state_provider.dart';
@@ -29,6 +30,7 @@ import 'package:mangayomi/repositories/chapter_repository.dart';
 import 'package:mangayomi/repositories/download_repository.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
+import 'package:shiori/shiori.dart';
 
 class ChapterListTileWidget extends ConsumerWidget {
   final Chapter chapter;
@@ -65,6 +67,9 @@ class ChapterListTileWidget extends ConsumerWidget {
         : DismissDirection.horizontal;
     final isEpubShortcut = isEpubNavigationChapter(chapter);
     final epubCharacterStart = epubChapterCharacterStart(chapter);
+    final showDiscussion = !isLongPressed && manga.itemType != ItemType.novel;
+    final canDownload =
+        !isTv && sourceExist && !(manga.isLocalArchive ?? false);
     final displayTitle = displayMode == SortChapter.chapterNumberDisplay
         ? _chapterNumberTitle(
             chapterLabel: l10n.chapter,
@@ -260,9 +265,31 @@ class ChapterListTileWidget extends ConsumerWidget {
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   )
-                : isTv || !sourceExist || (manga.isLocalArchive ?? false)
-                ? null
-                : ChapterPageDownload(chapter: chapter),
+                : showDiscussion
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (canDownload) ChapterPageDownload(chapter: chapter),
+                      ShioriMenuButton(
+                        tooltip: MaterialLocalizations.of(context)
+                            .moreButtonTooltip,
+                        items: [
+                          ShioriMenuItem(
+                            label: redditDiscussionLabel,
+                            icon: Symbols.forum_rounded,
+                            onSelected: () => openRedditDiscussionMenu(
+                              context,
+                              manga,
+                              chapter,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  )
+                : canDownload
+                ? ChapterPageDownload(chapter: chapter)
+                : null,
           ),
         ),
       ),
