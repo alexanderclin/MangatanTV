@@ -162,6 +162,28 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
           submodules: recursive
 
+      - name: Prepare Flutter archive extraction
+        shell: bash
+        run: |
+          if command -v unzip >/dev/null; then
+            exit 0
+          fi
+
+          # The Flutter action extracts the Windows SDK with unzip -q -o <zip> -d <dir>.
+          tools_dir=$(cygpath -u "$RUNNER_TEMP")/flutter-archive-tools
+          mkdir -p "$tools_dir"
+          cat > "$tools_dir/unzip" <<'SH'
+          #!/usr/bin/env bash
+          set -eu
+          if [[ $# != 5 || $1 != -q || $2 != -o || $4 != -d ]]; then
+            echo 'Expected unzip -q -o <zip> -d <dir>' >&2
+            exit 2
+          fi
+          exec "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$3" -C "$5"
+          SH
+          chmod +x "$tools_dir/unzip"
+          cygpath -w "$tools_dir" >> "$GITHUB_PATH"
+
       - name: setup flutter
         uses: subosito/flutter-action@v2.23.0
         with:
