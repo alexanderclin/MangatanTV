@@ -151,7 +151,6 @@ class _DesktopControllerWidgetState
 
     setState(() {
       mount = false;
-      _subtitleBottomInset = 24;
     });
   }
 
@@ -201,25 +200,24 @@ class _DesktopControllerWidgetState
   }
 
   void _scheduleSubtitleAnchorUpdate() {
-    if (_subtitleAnchorUpdateScheduled) return;
+    if (!mount || _subtitleAnchorUpdateScheduled) return;
     _subtitleAnchorUpdateScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _subtitleAnchorUpdateScheduled = false;
-      if (!mounted) return;
+      if (!mounted || !mount) return;
       final overlay =
           _subtitleOverlayKey.currentContext?.findRenderObject() as RenderBox?;
       final seekBar =
           _seekBarKey.currentContext?.findRenderObject() as RenderBox?;
-      if (overlay == null) return;
-      if (seekBar == null && mount) return;
-      final inset = !mount || seekBar == null
-          ? 24.0
-          : subtitleBottomInsetForSeekBar(
-              playerHeight: overlay.size.height,
-              seekBarTop: overlay
-                  .globalToLocal(seekBar.localToGlobal(Offset.zero))
-                  .dy,
-            );
+      if (overlay == null || seekBar == null) return;
+      // Keep the last measured inset while the controls are unmounted so a
+      // subtitle under the pointer stays in place during dictionary lookup.
+      final inset = subtitleBottomInsetForSeekBar(
+        playerHeight: overlay.size.height,
+        seekBarTop: overlay
+            .globalToLocal(seekBar.localToGlobal(Offset.zero))
+            .dy,
+      );
       if ((inset - _subtitleBottomInset).abs() > 0.5) {
         setState(() => _subtitleBottomInset = inset);
       }
