@@ -21,6 +21,11 @@ OAuth callback registration, credential storage, and packaging are the only
 platform-specific layers. Linux is currently x86-64 only because the tracked
 `libmtorrentserver.so` is x86-64.
 
+Google Drive also syncs manga and anime from Mangayomi extensions between
+Mangatan devices. It keeps their catalog IDs, library membership, and progress
+in `Mangatan_extension_library.proto.gz` in the same `appDataFolder`. Install
+the matching extension on each device to open its chapters or episodes.
+
 ## Data mapped in both directions
 
 - Manga and anime parents, chapters/episodes, history, categories, tracking,

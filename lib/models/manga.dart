@@ -80,7 +80,8 @@ class Manga {
 
   int? sourceId;
 
-  /// Stable source identifier used by Mihon/Chimahon backup payloads.
+  /// Stable source identity used by sync. Mihon IDs are decimal; the separate
+  /// Mangatan extension library uses a namespaced catalog ID.
   ///
   /// This is intentionally independent from [sourceId], which identifies the
   /// locally installed Mangatan source and can differ between devices.

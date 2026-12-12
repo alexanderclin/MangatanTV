@@ -19,6 +19,7 @@ import 'package:mangayomi/modules/more/data_and_storage/providers/proto/BackupHi
 import 'package:mangayomi/modules/more/data_and_storage/providers/proto/BackupManga.pb.dart';
 import 'package:mangayomi/modules/more/data_and_storage/providers/proto/BackupMihon.pb.dart';
 import 'package:mangayomi/modules/more/data_and_storage/providers/proto/BackupNovel.pb.dart';
+import 'package:mangayomi/modules/more/data_and_storage/providers/proto/BackupSource.pb.dart';
 import 'package:mangayomi/modules/more/data_and_storage/providers/proto/BackupTracking.pb.dart';
 import 'package:mangayomi/services/sync/chimahon_child_identity.dart';
 import 'package:mangayomi/services/sync/chimahon_local_chapter_policy.dart';
@@ -28,6 +29,7 @@ import 'package:mangayomi/services/sync/chimahon_media_sync_selection.dart';
 import 'package:mangayomi/services/sync/chimahon_novel_category_adapter.dart';
 import 'package:mangayomi/services/sync/chimahon_novel_materializer.dart';
 import 'package:mangayomi/services/sync/chimahon_tracking_adapter.dart';
+import 'package:mangayomi/services/sync/mangatan_extension_source.dart';
 import 'package:mangayomi/services/sync/mihon_backup_source_resolver.dart';
 
 /// Summary of changes made by [ChimahonSyncImporter].
@@ -86,7 +88,9 @@ class ChimahonSyncImportResult {
 /// Remote manga and chapters are therefore upserted by portable source identity
 /// and URL, while absence from the payload never means deletion.
 class ChimahonSyncImporter {
-  const ChimahonSyncImporter();
+  const ChimahonSyncImporter({this.mangatanExtensionsOnly = false});
+
+  final bool mangatanExtensionsOnly;
 
   static const _titleMatcher = ChimahonPortableTitleMatcher();
 
@@ -110,6 +114,7 @@ class ChimahonSyncImporter {
     if (!enabled) return 0;
 
     final sources = localSources.toList(growable: false);
+    final sourcesById = {for (final source in sources) source.id: source};
     final mangas = localMangas.toList(growable: false);
     final mangasByTypeAndUrl = _indexMangasByTypeAndUrl(mangas);
     final resolvedSources = <int, ResolvedMihonBackupSource>{};
@@ -126,8 +131,9 @@ class ChimahonSyncImporter {
         final nativeId = remote.source.toInt();
         final resolvedSource = resolvedSources.putIfAbsent(
           nativeId,
-          () => resolveMihonBackupSource(
+          () => _resolveSource(
             nativeId: nativeId,
+            itemType: ItemType.manga,
             backupSources: backup.backupSources,
             localSources: sources,
           ),
@@ -161,8 +167,9 @@ class ChimahonSyncImporter {
         final nativeId = remote.source.toInt();
         final resolvedSource = resolvedSources.putIfAbsent(
           nativeId,
-          () => resolveMihonBackupSource(
+          () => _resolveSource(
             nativeId: nativeId,
+            itemType: ItemType.anime,
             backupSources: backup.backupAnimeSources,
             localSources: sources,
           ),
@@ -198,6 +205,7 @@ class ChimahonSyncImporter {
         return false;
       }
       if (manga.isLocalArchive == true ||
+          !_inSourceScope(manga, sourcesById) ||
           localOverlayParentIds.contains(manga.id)) {
         return false;
       }
@@ -213,7 +221,8 @@ class ChimahonSyncImporter {
     final syncManga = authoritativeSelection?.manga ?? true;
     final syncAnime = authoritativeSelection?.anime ?? true;
     final seasonParents = chimahonSeasonParents(backup.backupAnime);
-    final syncNovels = authoritativeSelection?.novels ?? true;
+    final syncNovels =
+        !mangatanExtensionsOnly && (authoritativeSelection?.novels ?? true);
     final localSources = database.sources.where().findAllSync();
     final localMangas = database.mangas.where().findAllSync();
     final localChapters = database.chapters.where().findAllSync();
@@ -401,8 +410,9 @@ class ChimahonSyncImporter {
         final nativeId = remote.source.toInt();
         final resolvedSource = resolvedMangaSources.putIfAbsent(
           nativeId,
-          () => resolveMihonBackupSource(
+          () => _resolveSource(
             nativeId: nativeId,
+            itemType: ItemType.manga,
             backupSources: backup.backupSources,
             localSources: localSources,
           ),
@@ -523,8 +533,9 @@ class ChimahonSyncImporter {
         final nativeId = remote.source.toInt();
         final resolvedSource = resolvedAnimeSources.putIfAbsent(
           nativeId,
-          () => resolveMihonBackupSource(
+          () => _resolveSource(
             nativeId: nativeId,
+            itemType: ItemType.anime,
             backupSources: backup.backupAnimeSources,
             localSources: localSources,
           ),
@@ -704,6 +715,7 @@ class ChimahonSyncImporter {
           downloadedChapterIds: downloadedChapterIds,
           matchedMangaIds: matchedMangaIds,
           matchedAnimeIds: matchedAnimeIds,
+          sourcesById: sourcesById,
           syncManga: syncManga,
           syncAnime: syncAnime,
         );
@@ -858,6 +870,7 @@ class ChimahonSyncImporter {
     required Set<int> downloadedChapterIds,
     required Set<int> matchedMangaIds,
     required Set<int> matchedAnimeIds,
+    required Map<int, Source> sourcesById,
     required bool syncManga,
     required bool syncAnime,
   }) {
@@ -878,6 +891,7 @@ class ChimahonSyncImporter {
       if (mangaId == null ||
           matchedIds.contains(mangaId) ||
           manga.isLocalArchive == true ||
+          !_inSourceScope(manga, sourcesById) ||
           (manga.itemType == ItemType.manga && !syncManga) ||
           (manga.itemType == ItemType.anime && !syncAnime) ||
           (manga.itemType != ItemType.manga &&
@@ -944,6 +958,28 @@ class ChimahonSyncImporter {
     return (chapter.archivePath?.trim().isNotEmpty ?? false) &&
         !downloadedChapterIds.contains(chapter.id);
   }
+
+  bool _inSourceScope(Manga manga, Map<int?, Source> sources) =>
+      (mangatanExtensionCatalogId(manga, sources[manga.sourceId]) != null) ==
+      mangatanExtensionsOnly;
+
+  ResolvedMihonBackupSource _resolveSource({
+    required int nativeId,
+    required ItemType itemType,
+    required Iterable<BackupSource> backupSources,
+    required Iterable<Source> localSources,
+  }) => mangatanExtensionsOnly
+      ? resolveMangatanExtensionBackupSource(
+          catalogId: nativeId,
+          itemType: itemType,
+          backupSources: backupSources,
+          localSources: localSources,
+        )
+      : resolveMihonBackupSource(
+          nativeId: nativeId,
+          backupSources: backupSources,
+          localSources: localSources,
+        );
 
   void _transferCompatibleDuplicateData({
     required Isar database,

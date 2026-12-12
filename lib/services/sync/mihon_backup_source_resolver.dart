@@ -9,10 +9,12 @@ class ResolvedMihonBackupSource {
     required this.language,
     required this.localId,
     required this.installed,
+    this.portableIdentity,
   });
 
   final int nativeId;
-  String get portableId => nativeId.toString();
+  final String? portableIdentity;
+  String get portableId => portableIdentity ?? nativeId.toString();
   final String name;
   final String language;
   final int? localId;

@@ -56,6 +56,7 @@ import 'package:mangayomi/services/sync/google_drive_refresh_token_store.dart';
 import 'package:mangayomi/services/sync/google_drive_sync_storage.dart';
 import 'package:mangayomi/services/sync/mangatan_epub_blob_storage.dart';
 import 'package:mangayomi/services/sync/mangatan_epub_sync_service.dart';
+import 'package:mangayomi/services/sync/mangatan_extension_library_sync.dart';
 import 'package:mangayomi/services/sync/sync_api_client.dart';
 import 'package:mangayomi/services/sync/sync_change_collector.dart';
 import 'package:mangayomi/services/sync/sync_entity_applier.dart';
@@ -550,6 +551,20 @@ class SyncServer extends _$SyncServer {
       final preUploadSafetyGate = ChimahonPreUploadSafetyGate(
         recoveryStore: remoteRecoveryStore,
       );
+      final extensionLibrary = storage is GoogleDriveSyncStorage
+          ? MangatanExtensionLibrarySync(
+              database: isar,
+              storage: storage.mangatanExtensionLibrary(),
+              selection: () => ChimahonMediaSyncSelectionState.fromPreference(
+                isar.syncPreferences.getSync(syncId) ?? syncPreference,
+              ).selectionForScope(activeMediaSelectionScopeToken),
+              preUpload: ChimahonPreUploadSafetyGate(
+                recoveryStore: await defaultChimahonRemoteRecoveryStore(
+                  scopeKey: '$deferredPayloadScope|mangatan-extension-library',
+                ),
+              ).check,
+            )
+          : null;
       setupWatch.stop();
       coreWatch = Stopwatch()..start();
       if (download) {
@@ -606,6 +621,12 @@ class SyncServer extends _$SyncServer {
           'decode',
           () => codec.decode(remote.bytes).backup,
         );
+        final extensionBackup = extensionLibrary == null
+            ? null
+            : await measureDownloadPhase(
+                'extensionLibraryPreview',
+                extensionLibrary.downloadPreview,
+              );
         final downloadedSelection = chimahonMediaSelectionForExplicitRestore(
           preferences: backup.backupPreferences,
           current: mediaSelectionBeforeDownload,
@@ -652,6 +673,7 @@ class SyncServer extends _$SyncServer {
                 .nonNulls
                 .toSet(),
             localRevision: localRevision,
+            extensionLibrary: extensionBackup,
           ),
         );
         if (confirmDownload != null) {
@@ -719,6 +741,15 @@ class SyncServer extends _$SyncServer {
             authoritativeSelection: downloadedSelection,
           ),
         );
+        if (extensionBackup != null) {
+          await measureDownloadPhase(
+            'extensionLibraryImport',
+            () => extensionLibrary!.applyDownload(
+              extensionBackup,
+              downloadedSelection,
+            ),
+          );
+        }
         final downloadResult = downloadPlan.complete(importResult);
         if (!silent) {
           botToast(downloadResult.summary, second: 5);
@@ -893,6 +924,7 @@ class SyncServer extends _$SyncServer {
             );
           }
         }
+        await extensionLibrary?.synchronize(uploadOnly: upload);
         if (storage case MangatanEpubBlobStorage epubStorage) {
           final epubWatch = Stopwatch()..start();
           final epubResult = await MangatanEpubSyncService(

@@ -25,12 +25,15 @@ import 'package:mangayomi/services/sync/chimahon_novel_category_adapter.dart';
 import 'package:mangayomi/services/sync/chimahon_novel_progress_adapter.dart';
 import 'package:mangayomi/services/sync/chimahon_stats_adapter.dart';
 import 'package:mangayomi/services/sync/chimahon_tracking_adapter.dart';
+import 'package:mangayomi/services/sync/mangatan_extension_source.dart';
 import 'package:mangayomi/services/statistics/immersion_stats_models.dart';
 
 /// Pure mapper from Mangatan's persisted entities to the common Mihon backup
 /// envelope. Database access and scheduling deliberately remain outside it.
 class MihonBackupExporter {
-  const MihonBackupExporter();
+  const MihonBackupExporter({this.mangatanExtensionsOnly = false});
+
+  final bool mangatanExtensionsOnly;
 
   BackupMihon export({
     required Iterable<Manga> mangas,
@@ -109,15 +112,9 @@ class MihonBackupExporter {
       final localSource = manga.sourceId == null
           ? null
           : sourceByLocalId[manga.sourceId!];
-      final nativeId = _nativeSourceId(
-        localSource,
-        fallback: manga.mihonSourceId,
-      );
+      final nativeId = _sourceId(manga, localSource);
       if (nativeId == null || manga.id == null) continue;
-      usedSources[nativeId] = BackupSource(
-        name: _sourceLabel(localSource, nativeId, manga.source),
-        sourceId: Int64(nativeId),
-      );
+      usedSources[nativeId] = _backupSource(manga, localSource, nativeId);
 
       final mangaChapters = (chaptersByManga[manga.id!] ?? const [])
           .where(_isChimahonPortableChapter)
@@ -212,15 +209,9 @@ class MihonBackupExporter {
       final localSource = anime.sourceId == null
           ? null
           : sourceByLocalId[anime.sourceId!];
-      final nativeId = _nativeSourceId(
-        localSource,
-        fallback: anime.mihonSourceId,
-      );
+      final nativeId = _sourceId(anime, localSource);
       if (nativeId == null || anime.id == null) continue;
-      usedAnimeSources[nativeId] = BackupSource(
-        name: _sourceLabel(localSource, nativeId, anime.source),
-        sourceId: Int64(nativeId),
-      );
+      usedAnimeSources[nativeId] = _backupSource(anime, localSource, nativeId);
 
       final animeEpisodes = (chaptersByManga[anime.id!] ?? const [])
           .where(_isChimahonPortableChapter)
@@ -457,10 +448,7 @@ class MihonBackupExporter {
     final kept = <String, Manga>{};
     final order = <String>[];
     for (final anime in entries) {
-      final nativeId = _nativeSourceId(
-        anime.sourceId == null ? null : sourceByLocalId[anime.sourceId!],
-        fallback: anime.mihonSourceId,
-      );
+      final nativeId = _sourceId(anime, sourceByLocalId[anime.sourceId]);
       final key = [
         nativeId ?? 'local:${anime.id}',
         anime.link ?? '',
@@ -479,8 +467,12 @@ class MihonBackupExporter {
     return [for (final key in order) kept[key]!];
   }
 
-  int? _nativeSourceId(Source? source, {String? fallback}) {
-    final imported = int.tryParse(fallback ?? '');
+  int? _sourceId(Manga manga, Source? source) {
+    if (mangatanExtensionsOnly) {
+      return mangatanExtensionCatalogId(manga, source);
+    }
+    if (isMangatanExtensionIdentity(manga.mihonSourceId)) return null;
+    final imported = int.tryParse(manga.mihonSourceId ?? '');
     if (imported != null) return imported;
     final metadata = source == null ? null : mihonSourceMetadata(source);
     if (metadata != null) return int.tryParse(metadata.sourceId);
@@ -489,11 +481,17 @@ class MihonBackupExporter {
     return null;
   }
 
-  String _sourceLabel(Source? source, int nativeId, String? fallback) {
+  BackupSource _backupSource(Manga manga, Source? source, int nativeId) {
+    if (mangatanExtensionsOnly) {
+      return mangatanExtensionBackupSource(manga, source, nativeId);
+    }
     final metadata = source == null ? null : mihonSourceMetadata(source);
-    return metadata?.sourceId == nativeId.toString()
-        ? source?.name ?? fallback ?? 'Unknown'
-        : fallback ?? 'Unknown';
+    return BackupSource(
+      sourceId: Int64(nativeId),
+      name: metadata?.sourceId == nativeId.toString()
+          ? source?.name ?? manga.source ?? 'Unknown'
+          : manga.source ?? 'Unknown',
+    );
   }
 
   /// File-picker and drag-and-drop chapters are a device-local overlay. Source

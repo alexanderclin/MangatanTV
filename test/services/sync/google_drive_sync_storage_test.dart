@@ -17,6 +17,35 @@ import 'package:mangayomi/services/sync/google_drive_sync_storage.dart';
 void main() {
   const codec = ChimahonSyncCodec();
 
+  test('the extension library uses a separate Drive app-data file', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      return http.Response('{"files":[]}', 200);
+    });
+    addTearDown(client.close);
+    final storage = GoogleDriveSyncStorage(
+      accessToken: 'fixture',
+      deviceId: 'fixture-device',
+      client: client,
+    );
+
+    expect(await storage.mangatanExtensionLibrary().download(), isNull);
+    expect(await storage.download(), isNull);
+    expect(requests.map((r) => r.url.queryParameters['spaces']), [
+      'appDataFolder',
+      'appDataFolder',
+    ]);
+    expect(
+      requests[0].url.queryParameters['q'],
+      contains(GoogleDriveSyncStorage.mangatanLibraryRemoteFileName),
+    );
+    expect(
+      requests[1].url.queryParameters['q'],
+      contains(GoogleDriveSyncStorage.chimahonRemoteFileName),
+    );
+  });
+
   test('uses Drive account identity without a profile scope', () async {
     final requests = <http.Request>[];
     final storage = GoogleDriveSyncStorage(

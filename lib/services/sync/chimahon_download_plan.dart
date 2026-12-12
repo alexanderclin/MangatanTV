@@ -19,6 +19,7 @@ class ChimahonDownloadPlan {
     Iterable<Source> localSources = const [],
     Set<int> downloadedChapterIds = const {},
     ChimahonLocalRevision? localRevision,
+    BackupMihon? extensionLibrary,
   }) : backup = backup.deepCopy()..freeze(),
        localFingerprint = _fingerprint(localProjection),
        localRevision =
@@ -35,6 +36,18 @@ class ChimahonDownloadPlan {
                  .length
            : 0,
        remoteNovels = selection.novels ? backup.backupNovels.length : 0,
+       extensionMangaCount = selection.manga
+           ? extensionLibrary?.backupManga
+                     .where((m) => !m.hasFavorite() || m.favorite)
+                     .length ??
+                 0
+           : 0,
+       extensionAnimeCount = selection.anime
+           ? extensionLibrary?.backupAnime
+                     .where((a) => !a.hasFavorite() || a.favorite)
+                     .length ??
+                 0
+           : 0,
        estimatedMangaRemovals = _estimatedRemovals(
          selection: selection,
          backup: backup,
@@ -67,6 +80,8 @@ class ChimahonDownloadPlan {
   final int remoteMangaFavorites;
   final int remoteAnimeFavorites;
   final int remoteNovels;
+  final int extensionMangaCount;
+  final int extensionAnimeCount;
   final int estimatedMangaRemovals;
   final int estimatedAnimeRemovals;
   final int deviceLocalRowsRetained;
@@ -87,6 +102,8 @@ class ChimahonDownloadPlan {
     return [
       'Download only will make the enabled Chimahon scopes authoritative.',
       ...scopes,
+      if (extensionMangaCount > 0 || extensionAnimeCount > 0)
+        'Mangatan extension library to merge: $extensionMangaCount manga, $extensionAnimeCount anime.',
       '$deviceLocalRowsRetained device-local row(s) will be retained.',
       'An enabled scope with 0 remote entries will have its portable local '
           'entries removed.',

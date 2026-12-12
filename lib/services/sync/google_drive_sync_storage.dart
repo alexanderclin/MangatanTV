@@ -30,6 +30,8 @@ class GoogleDriveSyncStorage
        _ownsClient = client == null;
 
   static const chimahonRemoteFileName = 'Chimahon_sync.proto.gz';
+  static const mangatanLibraryRemoteFileName =
+      'Mangatan_extension_library.proto.gz';
   static const epubManifestRemoteFileName = mangatanEpubManifestFileName;
   static const _epubBlobNamePrefix = 'Mangatan_epub_blob_';
   static const _apiHost = 'www.googleapis.com';
@@ -45,6 +47,13 @@ class GoogleDriveSyncStorage
   final Map<String, _DriveDownloadObservation> _downloadObservations = {};
   static const _codec = ChimahonSyncCodec();
   static const _merger = ChimahonSyncMerger();
+
+  GoogleDriveSyncStorage mangatanExtensionLibrary() => GoogleDriveSyncStorage(
+    accessToken: accessToken,
+    deviceId: deviceId,
+    remoteFileName: mangatanLibraryRemoteFileName,
+    client: _client,
+  );
 
   @override
   ChimahonSyncWireFormat get wireFormat => ChimahonSyncWireFormat.gzipProtobuf;
@@ -654,9 +663,7 @@ class GoogleDriveSyncStorage
       _listRemoteFilesByName(remoteFileName);
 
   Future<List<_DriveFile>> _listRemoteFilesByName(String fileName) async {
-    final escapedName = fileName
-        .replaceAll(r'\', r'\\')
-        .replaceAll("'", r"\'");
+    final escapedName = fileName.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
     final filesById = <String, _DriveFile>{};
     final seenPageTokens = <String>{};
     String? pageToken;
