@@ -11,6 +11,7 @@ import 'package:mangayomi/modules/mining/widgets/jiten_word_coloring.dart';
 import 'package:mangayomi/services/mining/dictionary_profile_resolver.dart';
 import 'package:mangayomi/services/mining/generated_ocr.dart';
 import 'package:mangayomi/services/mining/jiten_reader_service.dart';
+import 'package:mangayomi/services/mining/renshuu_coloring.dart';
 import 'package:mangayomi/services/mining/mining_models.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
 import 'package:mangayomi/services/mining/ocr_models.dart';
@@ -600,7 +601,12 @@ mixin _VideoOcrLookup<T extends StatefulWidget> on State<T> {
   Future<String> _ocrLanguageFor(MiningContext context) async {
     final jiten = JitenReaderSettings.instance;
     await jiten.initialize();
-    if (jiten.enabledFor(JitenSurface.anime)) return 'ja';
+    final renshuu = RenshuuColoring.instance;
+    await renshuu.initialize();
+    if (jiten.enabledFor(JitenSurface.anime) ||
+        renshuu.enabledFor(JitenSurface.anime)) {
+      return 'ja';
+    }
     final profile = await DictionaryProfileResolver.resolveMiningContext(
       context,
     );

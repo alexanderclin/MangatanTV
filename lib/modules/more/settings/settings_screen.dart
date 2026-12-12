@@ -154,7 +154,8 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 ListTileWidget(
                   title: 'Renshuu',
-                  subtitle: 'Export dictionary words to a list or schedule',
+                  subtitle:
+                      'Color unknown vocabulary and export dictionary words',
                   icon: Symbols.playlist_add_rounded,
                   onTap: () => context.push('/renshuuSettings'),
                 ),

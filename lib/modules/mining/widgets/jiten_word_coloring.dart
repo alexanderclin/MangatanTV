@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:mangayomi/services/mining/jiten_reader_service.dart';
+import 'package:mangayomi/services/mining/renshuu_coloring.dart';
 import 'package:material_ui/material_ui.dart';
 
 const jitenNewColor = Color(0xffa566ef);
@@ -28,6 +29,7 @@ class JitenWordColoring extends StatefulWidget {
 
 class _JitenWordColoringState extends State<JitenWordColoring> {
   final _settings = JitenReaderSettings.instance;
+  final _renshuu = RenshuuColoring.instance;
   Future<List<List<JitenWord>>>? _words;
 
   @override
@@ -35,7 +37,9 @@ class _JitenWordColoringState extends State<JitenWordColoring> {
     super.initState();
     _settings.addListener(_refresh);
     _settings.vocabularyRevision.addListener(_refresh);
+    _renshuu.addListener(_refresh);
     unawaited(_settings.initialize());
+    unawaited(_renshuu.initialize());
     _parse();
   }
 
@@ -48,6 +52,10 @@ class _JitenWordColoringState extends State<JitenWordColoring> {
   }
 
   void _parse() {
+    if (_renshuu.enabledFor(widget.surface) && hasJitenText(widget.text)) {
+      _words = _renshuu.ranges(widget.text).then((words) => [words]);
+      return;
+    }
     _words = _settings.enabledFor(widget.surface) && hasJitenText(widget.text)
         ? _settings.parse(widget.surface, [widget.text])
         : null;
@@ -61,6 +69,7 @@ class _JitenWordColoringState extends State<JitenWordColoring> {
   void dispose() {
     _settings.removeListener(_refresh);
     _settings.vocabularyRevision.removeListener(_refresh);
+    _renshuu.removeListener(_refresh);
     super.dispose();
   }
 
@@ -73,7 +82,7 @@ class _JitenWordColoringState extends State<JitenWordColoring> {
       future: words,
       builder: (_, snapshot) => widget.builder(
         snapshot.data?.firstOrNull ?? const [],
-        _settings.highlightIPlusOne,
+        _settings.enabledFor(widget.surface) && _settings.highlightIPlusOne,
       ),
     );
   }

@@ -14,7 +14,8 @@ Future<RenshuuAddResult?> exportWordToRenshuu(
   _exporting = true;
   try {
     final settings = await const RenshuuSettingsStore().read();
-    if (settings == null) {
+    final destination = settings?.destination;
+    if (settings == null || destination == null) {
       botToast('Set up a Renshuu token and destination in Settings → Renshuu.');
       return null;
     }
@@ -52,7 +53,7 @@ Future<RenshuuAddResult?> exportWordToRenshuu(
             ),
           );
     if (word == null) return null;
-    final result = await service.addWord(word, settings.destination);
+    final result = await service.addWord(word, destination);
     botToast(
       result == RenshuuAddResult.added
           ? 'Added to Renshuu'

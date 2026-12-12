@@ -27,6 +27,7 @@ import 'package:mangayomi/services/mining/mining_models.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
 import 'package:mangayomi/services/mining/dictionary_profile_resolver.dart';
 import 'package:mangayomi/services/mining/jiten_reader_service.dart';
+import 'package:mangayomi/services/mining/renshuu_coloring.dart';
 import 'package:mangayomi/services/sync/chimahon_novel_progress_adapter.dart';
 import 'package:mangayomi/src/rust/api/epub.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
@@ -343,6 +344,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
   Offset? _pendingPointer;
   bool _pointerForwarding = false;
   final _jitenReader = JitenReaderSettings.instance;
+  final _renshuu = RenshuuColoring.instance;
   bool _jitenAdjustOpen = false;
 
   String? get _chapterHref {
@@ -370,6 +372,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
     );
     ReaderOcrState.lookupOnHover.addListener(_handleLookupPreferencesChanged);
     _jitenReader.addListener(_handleJitenReaderChanged);
+    _renshuu.addListener(_handleRenshuuChanged);
     unawaited(_prepareBundle());
   }
 
@@ -550,6 +553,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
   @override
   void dispose() {
     _jitenReader.removeListener(_handleJitenReaderChanged);
+    _renshuu.removeListener(_handleRenshuuChanged);
     ReaderLookupTriggerState.trigger.removeListener(
       _handleLookupPreferencesChanged,
     );
@@ -569,6 +573,26 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
 
   void _registerHandlers(InAppWebViewController controller, Uri documentUri) {
     final useJitenReader = _jitenReader.enabled;
+    controller.addJavaScriptHandler(
+      handlerName: 'renshuuColorRanges',
+      callback: (JavaScriptHandlerFunctionData data) async {
+        final requestUri = Uri.tryParse(data.requestUrl.toString());
+        if (!mounted ||
+            !identical(_webView, controller) ||
+            !data.isMainFrame ||
+            requestUri == null ||
+            !_sameReaderDocument(requestUri, documentUri) ||
+            !_renshuu.enabledFor(JitenSurface.epub)) {
+          return const [];
+        }
+        final text = data.args.firstOrNull;
+        if (text is! String || text.length > 720) return const [];
+        final words = await _renshuu.ranges(text);
+        return [
+          for (final word in words) [word.start, word.end],
+        ];
+      },
+    );
     if (useJitenReader) {
       bool isReaderMessage(JavaScriptHandlerFunctionData data) {
         final requestUri = Uri.tryParse(data.requestUrl.toString());
@@ -651,6 +675,7 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
           );
         }
         if (useJitenReader) unawaited(_startJitenReader(controller));
+        unawaited(_applyRenshuuColoring(controller));
       },
     );
     controller.addJavaScriptHandler(
@@ -753,6 +778,35 @@ class _TtsuEpubReaderState extends State<TtsuEpubReader> {
         if (href.isNotEmpty) await _handleLink(href);
       },
     );
+  }
+
+  void _handleRenshuuChanged() {
+    final controller = _webView;
+    if (_isReady && controller != null) {
+      unawaited(_applyRenshuuColoring(controller));
+    }
+  }
+
+  Future<void> _applyRenshuuColoring(InAppWebViewController controller) async {
+    try {
+      await _renshuu.initialize();
+      if (!mounted || !identical(_webView, controller)) return;
+      if (!_renshuu.enabledFor(JitenSurface.epub)) {
+        await controller.evaluateJavascript(
+          source: 'window.stopMangatanRenshuuColoring?.()',
+        );
+        return;
+      }
+      final script = await rootBundle.loadString('assets/renshuu_coloring.js');
+      if (!mounted ||
+          !identical(_webView, controller) ||
+          !_renshuu.enabledFor(JitenSurface.epub)) {
+        return;
+      }
+      await controller.evaluateJavascript(source: script);
+    } catch (_) {
+      // EPUB navigation and lookup work even when coloring is unavailable.
+    }
   }
 
   Future<void> _startJitenReader(InAppWebViewController controller) async {

@@ -23,7 +23,7 @@ class RenshuuExportSettings {
   const RenshuuExportSettings(this.token, this.destination);
 
   final String token;
-  final RenshuuDestination destination;
+  final RenshuuDestination? destination;
 }
 
 class RenshuuSettingsStore {
@@ -36,6 +36,10 @@ class RenshuuSettingsStore {
     if (raw == null) return null;
     try {
       final data = jsonDecode(raw);
+      if (data case {'token': final String token, 'id': null}
+          when token.isNotEmpty) {
+        return RenshuuExportSettings(token, null);
+      }
       if (data case {
         'token': final String token,
         'id': final int id,
@@ -64,9 +68,9 @@ class RenshuuSettingsStore {
     key: _key,
     value: jsonEncode({
       'token': settings.token,
-      'id': settings.destination.id,
-      'name': settings.destination.name,
-      'type': settings.destination.type.name,
+      'id': settings.destination?.id,
+      'name': settings.destination?.name,
+      'type': settings.destination?.type.name,
     }),
   );
 
@@ -180,6 +184,57 @@ class RenshuuService {
 
   static String _text(Object? value) => value is String ? value.trim() : '';
 
+  Future<void> verifyToken() async {
+    await _get('/profile');
+  }
+
+  /// Reads the complete studied vocabulary before replacing a local snapshot.
+  Future<Map<String, int>> vocabulary() async {
+    final mastery = <String, int>{};
+    for (var page = 1; ; page++) {
+      final response = await _get('/list/all/vocab', query: {'pg': '$page'});
+      if (response['contents']
+          case {
+            'terms': final List terms,
+            'total_pg': final int total,
+            'pg': final int returnedPage,
+          }
+          when returnedPage == page && total >= 0) {
+        for (final term in terms.whereType<Map>()) {
+          if (term['user_data'] case {'mastery_avg_perc': final int percent}
+              when percent >= 0 && percent <= 100) {
+            final reading = _text(term['hiragana_full']);
+            final spelling = _text(term['kanji_full']);
+            final forms = {
+              spelling.isEmpty ? reading : spelling,
+              if (term['aforms'] case final List alternatives)
+                ...alternatives.whereType<Map>().map(
+                  (form) => _text(form['term']),
+                ),
+            };
+            for (final form in forms.where((form) => form.isNotEmpty)) {
+              final key = renshuuVocabularyKey(form, reading);
+              if (percent > (mastery[key] ?? -1)) mastery[key] = percent;
+            }
+          }
+        }
+        if (page >= total) return mastery;
+        if (response['api_usage']
+            case {
+              'calls_today': final int used,
+              'daily_allowance': final int limit,
+            }
+            when used >= limit) {
+          throw const RenshuuException(
+            'Your Renshuu API allowance has been reached.',
+          );
+        }
+      } else {
+        throw const RenshuuException('Could not read Renshuu vocabulary.');
+      }
+    }
+  }
+
   Future<List<RenshuuDestination>> destinations() async {
     final responses = await Future.wait([_get('/lists'), _get('/schedule')]);
     return [
@@ -227,23 +282,29 @@ class RenshuuService {
   }
 }
 
+String _renshuuKana(String text) => String.fromCharCodes(
+  text.runes.map(
+    (code) => code >= 0x30A1 && code <= 0x30F6 ? code - 0x60 : code,
+  ),
+);
+
+String renshuuVocabularyKey(String spelling, String reading) {
+  final written = _renshuuKana(spelling.trim());
+  final spoken = _renshuuKana(reading.trim());
+  return '$written\t${spoken.isEmpty ? written : spoken}';
+}
+
 /// Prefer exact matches while keeping homophones available for confirmation.
 List<RenshuuWord> renshuuWordMatches(
   List<RenshuuWord> results,
   String expression,
   String reading,
 ) {
-  String kana(String text) => String.fromCharCodes(
-    text.runes.map(
-      (code) => code >= 0x30A1 && code <= 0x30F6 ? code - 0x60 : code,
-    ),
-  );
-
-  final written = kana(expression.trim());
-  final spoken = kana(reading.trim());
+  final written = _renshuuKana(expression.trim());
+  final spoken = _renshuuKana(reading.trim());
   final exact = results.where((word) {
-    final wordReading = kana(word.reading);
-    return kana(word.expression) == written ||
+    final wordReading = _renshuuKana(word.reading);
+    return _renshuuKana(word.expression) == written ||
         wordReading == written ||
         (spoken.isNotEmpty && wordReading == spoken);
   }).toList();

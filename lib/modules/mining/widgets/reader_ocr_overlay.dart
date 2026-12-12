@@ -20,6 +20,7 @@ import 'package:mangayomi/services/mining/dictionary_profile.dart';
 import 'package:mangayomi/services/mining/dictionary_profile_resolver.dart';
 import 'package:mangayomi/services/mining/generated_ocr.dart';
 import 'package:mangayomi/services/mining/jiten_reader_service.dart';
+import 'package:mangayomi/services/mining/renshuu_coloring.dart';
 import 'package:mangayomi/services/mining/mining_models.dart';
 import 'package:mangayomi/services/mining/mining_preferences.dart';
 import 'package:mangayomi/services/mining/mokuro_extension_ocr.dart';
@@ -1007,6 +1008,7 @@ class ReaderOcrController extends ChangeNotifier {
     ReaderOcrState.activeBackgroundOpacity.addListener(_appearanceChanged);
     ReaderOcrState.outlineVisible.addListener(_appearanceChanged);
     _jiten.addListener(_jitenChanged);
+    _renshuu.addListener(_jitenChanged);
     _jiten.vocabularyRevision.addListener(_jitenChanged);
     ReaderOcrState._controllers.add(this);
     unawaited(ReaderOcrState.initialize());
@@ -1032,6 +1034,7 @@ class ReaderOcrController extends ChangeNotifier {
   bool _disposed = false;
   String? _prefetchedLookupKey;
   final _jiten = JitenReaderSettings.instance;
+  final _renshuu = RenshuuColoring.instance;
   List<String> _jitenSentences = const [];
   Map<String, List<JitenWord>> _jitenWords = const {};
   Timer? _jitenParseTimer;
@@ -1044,7 +1047,8 @@ class ReaderOcrController extends ChangeNotifier {
   }
 
   void _parseVisibleBubbles(List<_PaintedOcrBlock> blocks) {
-    if (!ReaderOcrState.jitenEnabled) return;
+    final useRenshuu = _renshuu.enabledFor(JitenSurface.manga);
+    if (!ReaderOcrState.jitenEnabled && !useRenshuu) return;
     final sentences = blocks
         .map((item) => orderedBlockSentence(item.block))
         .where(hasJitenText)
@@ -1055,12 +1059,14 @@ class ReaderOcrController extends ChangeNotifier {
     _jitenSentences = sentences;
     _jitenParseTimer = Timer(const Duration(milliseconds: 120), () async {
       try {
-        final words = await _jiten.parse(JitenSurface.manga, sentences);
+        final words = useRenshuu
+            ? await Future.wait(sentences.map(_renshuu.ranges))
+            : await _jiten.parse(JitenSurface.manga, sentences);
         if (_disposed || !identical(sentences, _jitenSentences)) return;
         _jitenWords = Map.fromIterables(sentences, words);
         notifyListeners();
       } catch (_) {
-        // Leave the OCR bubble usable while Jiten is unavailable.
+        // Leave the OCR bubble usable while coloring is unavailable.
       }
     });
   }
@@ -1104,6 +1110,8 @@ class ReaderOcrController extends ChangeNotifier {
 
   static Future<_ReaderOcrPage> _preload(UChapDataPreload data) async {
     await JitenReaderSettings.instance.initialize();
+    final renshuu = RenshuuColoring.instance;
+    await renshuu.initialize();
     final manga = data.chapter?.manga.value;
     final source = manga?.sourceId == null
         ? null
@@ -1126,7 +1134,8 @@ class ReaderOcrController extends ChangeNotifier {
     final profile = values[2] as DictionaryProfile;
     final sourceName = source?.name ?? manga?.source ?? '';
     final profileLanguage =
-        ReaderOcrState.jitenEnabled &&
+        (ReaderOcrState.jitenEnabled ||
+                renshuu.enabledFor(JitenSurface.manga)) &&
             isProfileOcrAllowed(
               sourceLanguage: sourceLanguage,
               profileLanguage: 'ja',
@@ -1220,7 +1229,7 @@ class ReaderOcrController extends ChangeNotifier {
       );
       final sentence = orderedBlockSentence(block);
       final jitenWords = _jitenWords[sentence] ?? const <JitenWord>[];
-      final iPlusOne = _jiten.highlightIPlusOne;
+      final iPlusOne = ReaderOcrState.jitenEnabled && _jiten.highlightIPlusOne;
       if (lineBoxes.isEmpty) {
         _paintOcrBox(
           canvas: canvas,
@@ -1619,6 +1628,7 @@ class ReaderOcrController extends ChangeNotifier {
   @override
   void dispose() {
     _jiten.removeListener(_jitenChanged);
+    _renshuu.removeListener(_jitenChanged);
     _jiten.vocabularyRevision.removeListener(_jitenChanged);
     _jitenParseTimer?.cancel();
     _disposed = true;
